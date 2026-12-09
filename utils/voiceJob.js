@@ -167,7 +167,7 @@ const collect = async (owner, sessionId, pending) => {
     status: 'done',
     operationId: '',
     error: '',
-    // A new transcript invalidates the stored YandexGPT result — otherwise the
+    // A new transcript invalidates the stored DeepSeek result — otherwise the
     // form would keep offering suggestions drawn from audio that no longer exists.
     extraction: null,
     extractedAt: null,

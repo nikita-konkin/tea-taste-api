@@ -599,7 +599,7 @@ module.exports.extractFromVoice = (req, res, next) => {
       const voice = form.voice || {};
 
       // Already extracted: answer from storage. The transcript has not changed,
-      // so a second call to YandexGPT would be billed for an identical question
+      // so a second call to DeepSeek would be billed for an identical question
       // and could even come back slightly different.
       if (voice.extraction && voice.extraction.data) {
         res.send({
