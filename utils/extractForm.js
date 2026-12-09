@@ -1,6 +1,6 @@
 const AromaDB = require('../models/aromaDB');
 const TasteDB = require('../models/tasteDB');
-const { complete, isConfigured } = require('./yandexGpt');
+const { complete, isConfigured } = require('./deepseek');
 const { teaTypeLabels } = require('./teaTypes');
 const { TEAWARE, BREWING } = require('./options');
 
@@ -139,9 +139,9 @@ const keepKnown = (paths, vocabulary) => {
   return { kept: specific, dropped };
 };
 
-// YandexGPT's structured output is strict: every property must be listed in
-// `required` ("Invalid JSON Schema: all fields must be required"). Optionality
-// is therefore expressed as a nullable type, and nulls are stripped below — the
+// Every property is listed in `required` and the schema goes to the model as
+// its whole contract, so it answers every key rather than leaving some out.
+// Optionality is therefore a nullable type, and nulls are stripped below — the
 // alternative, forcing a value for every field, would push the model into
 // inventing a price or a temperature nobody said out loud.
 const nullable = (type, description) => ({ type: [type, 'null'], description });
@@ -325,7 +325,7 @@ const isEmptySource = (source) => (Array.isArray(source)
 // `source` is either the whole transcript as one string, or [{brewingNumber,
 // transcript}] — one entry per пролив, which is what recognition now produces.
 const extractFromTranscript = async (source) => {
-  if (!isConfigured()) return { ok: false, reason: 'YandexGPT не настроен.' };
+  if (!isConfigured()) return { ok: false, reason: 'DeepSeek не настроен.' };
   if (isEmptySource(source)) return { ok: false, reason: 'Пустая расшифровка.' };
 
   const [aromas, tastes] = await Promise.all([loadTree(AromaDB), loadTree(TasteDB)]);
