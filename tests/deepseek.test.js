@@ -17,7 +17,7 @@ const fake = (status, reply) => new Promise((resolve) => {
   server.listen(0, '127.0.0.1', () => {
     process.env.DEEPSEEK_BASE_URL = `http://127.0.0.1:${server.address().port}`;
     process.env.DEEPSEEK_API_KEY = `sk-${Math.random().toString(36).slice(2)}`;
-    resolve({ requests, close: () => new Promise((done) => { server.close(done); }) });
+    resolve({ requests, close: () => new Promise((done) => { server.close(done); server.closeAllConnections(); }) });
   });
 });
 
