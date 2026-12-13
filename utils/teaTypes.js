@@ -18,6 +18,7 @@ const teaTypeLabels = [
 	'Травяной чай (草药茶 - Cǎoyào chá)',
 	'Фруктовый чай (水果茶 - Shuǐguǒ chá)',
 	'Мате (马黛茶 - Mǎdài chá)',
+	'Ройбуш (路易波士茶 - Lùyì bōshì chá)',
 ];
 
 // URL slug and display name per language, for /blog/type/:slug.
@@ -44,6 +45,7 @@ const teaTypeSlugs = [
 	{ slug: 'travyanoy-chay', label: teaTypeLabels[7], ru: 'Травяной чай', en: 'Herbal tea', zh: '草药茶' },
 	{ slug: 'fruktovyy-chay', label: teaTypeLabels[8], ru: 'Фруктовый чай', en: 'Fruit tea', zh: '水果茶' },
 	{ slug: 'mate', label: teaTypeLabels[9], ru: 'Мате', en: 'Maté', zh: '马黛茶' },
+	{ slug: 'rooibos', label: teaTypeLabels[10], ru: 'Ройбуш', en: 'Rooibos', zh: '路易波士茶' },
 ];
 
 const teaTypeBySlug = (slug) =>
