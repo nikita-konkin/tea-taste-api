@@ -75,6 +75,8 @@ async function complete(forms, owner, session) {
     sessionId: form.sessionId,
     seq: form.seq,
     revision: form.revision,
+    ...(form.createdAt && { createdAt: form.createdAt.toISOString() }),
+    ...(form.updatedAt && { updatedAt: form.updatedAt.toISOString() }),
     header: pick(form, headerFields),
     brewings: Array.from(grouped.get(form.sessionId).values())
       .sort((a, b) => a.brewingCount - b.brewingCount),

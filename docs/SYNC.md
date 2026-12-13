@@ -28,6 +28,8 @@ shape. Field and count names match the site.
   "sessionId": "f559149c-869e-4138-90fd-b604734e78b3",
   "seq": 37,
   "revision": 3,
+  "createdAt": "2026-12-10T09:30:00.000Z",
+  "updatedAt": "2026-12-12T11:45:00.000Z",
   "header": {
     "nameRU": "Spring oolong",
     "weight": 7,
@@ -51,6 +53,11 @@ shape. Field and count names match the site.
   ]
 }
 ```
+
+`createdAt` and `updatedAt` are the stored tasting timestamps in UTC ISO 8601
+format. Each field is omitted if it is missing from an older tasting.
+PUT rejects these server-managed fields with HTTP 400, just like other
+unknown fields in the request.
 
 The optional header fields are `nameRU`, `country`, `shop`, `type`, `weight`,
 `water`, `volume`, `temperature`, `price`, `teaware`, `brewingtype`,
