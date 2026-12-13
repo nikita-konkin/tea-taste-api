@@ -46,7 +46,7 @@ module.exports.requestPasswordReset = async (req, res, next) => {
     const user = await User.findOne({ email });
 
     // Always answer 200 so the endpoint can't be used to enumerate emails.
-    if (!user) {
+    if (!user || user.deleting) {
       return res.send({ ok: true, message: t(req, 'api.resetLinkSent') });
     }
 
@@ -80,25 +80,22 @@ module.exports.confirmPasswordReset = async (req, res, next) => {
   const { token, newPassword } = req.body;
 
   try {
-    const user = await User.findOne({
-      passwordResetToken: hashToken(token),
-      passwordResetExpires: { $gt: new Date() },
-    }).select('+passwordResetToken +passwordResetExpires');
-
-    if (!user) {
-      const e = new Error(t(req, 'api.resetLinkInvalid'));
-      e.statusCode = 400;
-      return next(e);
-    }
-
     const hash = await bcrypt.hash(newPassword, 10);
-    await User.updateOne(
-      { _id: user._id },
+    const updated = await User.updateOne(
       {
-        password: hash,
+        passwordResetToken: hashToken(token),
+        passwordResetExpires: { $gt: new Date() },
+        deleting: { $ne: true },
+      },
+      {
+        $set: { password: hash },
+        $inc: { tokenVersion: 1 },
         $unset: { passwordResetToken: 1, passwordResetExpires: 1 },
       },
     );
+    if (!updated.matchedCount) {
+      return next({ statusCode: 400, message: t(req, 'api.resetLinkInvalid') });
+    }
 
     return res.send({ ok: true, message: t(req, 'api.passwordChangedSignIn') });
   } catch (err) {

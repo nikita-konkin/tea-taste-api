@@ -35,9 +35,11 @@ const vkFetchMock = (userInfo) => jest.fn()
 // Walks /auth/vk to get valid state/pkce cookies, then hits the callback.
 // `locale` is what the app appends when the user was reading /en or /zh — this
 // is a top-level browser redirect, so there is no X-Locale header to carry it.
-const runCallback = async (agentApp, userInfo, locale) => {
+const runCallback = async (agentApp, userInfo, locale, returnTo) => {
   process.env.VK_CLIENT_ID = '12345';
-  const start = await request(agentApp).get(`/auth/vk${locale ? `?locale=${locale}` : ''}`);
+  const start = await request(agentApp).get('/auth/vk').query({
+    ...(locale ? { locale } : {}), ...(returnTo ? { returnTo } : {}),
+  });
   const cookies = start.headers['set-cookie'];
   const state = cookies.find((c) => c.startsWith('vk_state=')).split(';')[0].split('=')[1];
 
@@ -155,4 +157,9 @@ describe('the language survives the VK round trip', () => {
       .set('Cookie', cookies);
     expect(res.headers.location).toContain('/zh/sign-in');
   });
+});
+
+test('VK sign-in preserves the account deletion destination.', async () => {
+  const res = await runCallback(app, { user_id: 34958761, first_name: 'Mei' }, 'zh', 'account-delete');
+  expect(res.headers.location).toMatch(/\/zh\/oauth\/vk\?returnTo=account-delete$/);
 });

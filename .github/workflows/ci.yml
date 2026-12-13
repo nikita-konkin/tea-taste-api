@@ -4,16 +4,6 @@ on: [push, pull_request]
 jobs:
   test:
     runs-on: ubuntu-latest
-    services:
-      mongo:
-        image: mongo:6
-        ports: ["27017:27017"]
-        # Wait until mongod actually accepts connections before running tests.
-        options: >-
-          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping: 1})'"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -34,13 +24,30 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y --no-install-recommends ffmpeg
           }
+      - name: Start MongoDB replica set
+        run: |
+          docker run -d --name codex-tea-rs -p 127.0.0.1:27017:27017 mongo:6 --replSet rs0 --bind_ip_all
+          for attempt in {1..30}; do
+            docker exec codex-tea-rs mongosh --quiet --eval 'db.adminCommand({ping:1})' && break
+            sleep 1
+          done
+          docker exec codex-tea-rs mongosh --quiet --eval 'rs.initiate()'
+          for attempt in {1..30}; do
+            docker exec codex-tea-rs mongosh --quiet --eval 'quit(db.hello().isWritablePrimary ? 0 : 1)' && exit 0
+            sleep 1
+          done
+          exit 1
       - run: npm ci
       # Before the tests, because it is the faster of the two and a lint error
       # is usually a typo the tests would take three minutes to find.
       - run: npm run lint
       - run: npm test
         env:
-          API_MONGO_URI: mongodb://localhost:27017/tea-taste-test
+          API_MONGO_URI: mongodb://127.0.0.1:27017/tea-taste-test?directConnection=true
+
+      - name: Remove MongoDB replica set
+        if: always()
+        run: docker rm -f codex-tea-rs
 
   deploy:
     needs: test

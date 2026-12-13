@@ -1,11 +1,23 @@
 const Suggestion = require('../models/suggestion');
+const User = require('../models/user');
+const { transaction } = require('../utils/sessionWrites');
 const { t } = require('../utils/apiMessages');
 
 // POST /suggestions — any signed-in user can leave feedback.
 module.exports.createSuggestion = (req, res, next) => {
-  Suggestion.create({ text: req.body.text, owner: req.user._id })
+  const owner = req.user._id;
+  transaction(async (session) => {
+    // Writing the account in this transaction fences deletion against feedback
+    // submitted by a request that had already passed authentication.
+    const active = await User.updateOne({ _id: owner, deleting: { $ne: true } },
+      { $currentDate: { updatedAt: true } },
+      { session, timestamps: false });
+    if (!active.matchedCount) throw Object.assign(new Error(t(req, 'api.authRequired')), { statusCode: 401 });
+    await Suggestion.create([{ text: req.body.text, owner }], { session });
+  })
     .then(() => res.send({ ok: true, message: t(req, 'api.suggestionThanks') }))
     .catch((err) => {
+      if (err.statusCode) return next(err);
       if (err.name === 'ValidationError') {
         return next({ message: t(req, 'api.badData'), statusCode: 400 });
       }

@@ -1,3 +1,4 @@
+const { mutateSiteSession } = require('../utils/sessionWrites');
 const Taste = require('../models/taste');
 const TasteDB = require('../models/tasteDB');
 const { delBySessionID } = require('../utils/delAllDocsFromCollection');
@@ -13,30 +14,35 @@ module.exports.createTaste = (req, res, next) => {
   const brewingCount = req.params.brewId;
   const tasteCount = req.params.tasteId;
 
-  Taste.updateMany(
-    { tasteCount, brewingCount,
-      sessionId, owner },
-    {
-      $setOnInsert: {
-        tasteStage1,
-        tasteStage2,
-        tasteStage3,
-        sessionId,
-        tasteCount,
-        brewingCount,
-        owner,
-        publicAccess,
+  mutateSiteSession(req, async (session) => {
+    const value = await Taste.updateMany(
+      { tasteCount, brewingCount,
+        sessionId, owner },
+      {
+        $setOnInsert: {
+          tasteStage1,
+          tasteStage2,
+          tasteStage3,
+          sessionId,
+          tasteCount,
+          brewingCount,
+          owner,
+          publicAccess,
+        },
       },
-    },
-    { upsert: true },
-  )
-    .then((taste) =>
+      { upsert: true, session },
+    );
+    return { value, changed: value.upsertedCount > 0 };
+  })
+    .then(({ value: taste }) =>
       res.send({
         data: taste,
       }),
     )
     .catch((err) => {
-      if (err.name === 'ValidationError') {
+      if (err.statusCode) {
+        next(err);
+      } else if (err.name === 'ValidationError') {
         const e = new Error(
           '400 — Переданы некорректные данные.',
         );
@@ -58,28 +64,36 @@ module.exports.patchTaste = (req, res, next) => {
   const brewingCount = req.params.brewId;
   const tasteCount = req.params.tasteId;
 
-  Taste.findOneAndUpdate(
-    { tasteCount, brewingCount,
-      sessionId, owner },
-    { $set: {
-      tasteStage1,
-      tasteStage2,
-      tasteStage3,
-      sessionId,
-      tasteCount,
-      brewingCount,
-      owner,
-      publicAccess,
-    } },
-    { new: true, runValidators: true },
-  )
-    .then((taste) =>
+  mutateSiteSession(req, async (session) => {
+    const previous = await Taste.findOne({ owner, sessionId, brewingCount, tasteCount }).session(session);
+    const value = await Taste.findOneAndUpdate(
+      { tasteCount, brewingCount,
+        sessionId, owner },
+      { $set: {
+        tasteStage1,
+        tasteStage2,
+        tasteStage3,
+        sessionId,
+        tasteCount,
+        brewingCount,
+        owner,
+        publicAccess,
+      } },
+      { session, new: true, runValidators: true },
+    );
+    const changed = previous && Object.entries({ tasteStage1, tasteStage2, tasteStage3 })
+      .some(([key, item]) => item !== undefined && previous[key] !== item);
+    return { value, changed };
+  })
+    .then(({ value: taste }) =>
       res.send({
         data: taste,
       }),
     )
     .catch((err) => {
-      if (err.name === 'ValidationError') {
+      if (err.statusCode) {
+        next(err);
+      } else if (err.name === 'ValidationError') {
         const e = new Error(
           '400 — Переданы некорректные данные.',
         );
@@ -112,23 +126,29 @@ module.exports.delTasteSelective = (req, res, next) => {
   const brewingCount = req.params.brewId;
   const tasteCount = req.params.tasteId;
 
-  Taste.deleteMany(
-    {
-      owner,
-      sessionId,
-      brewingCount,
-      tasteCount,
-    },
-  )
+  mutateSiteSession(req, async (session) => {
+    const value = await Taste.deleteMany(
+      {
+        owner,
+        sessionId,
+        brewingCount,
+        tasteCount,
+      },
+      { session },
+    );
+    return { value, changed: value.deletedCount > 0 };
+  })
     .then(
-      (response) => {
+      ({ value: response }) => {
         res.send({
           data: response,
         });
         return response;
       })
     .catch((err) => {
-      if (err.name === 'ValidationError') {
+      if (err.statusCode) {
+        next(err);
+      } else if (err.name === 'ValidationError') {
         const e = new Error(
           '400 — Переданы некорректные данные.',
         );

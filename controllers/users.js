@@ -1,8 +1,16 @@
+const fs = require('fs');
 const bcrypt = require('bcryptjs');
 const User = require('../models/user');
+const { issueToken, clearToken } = require('../utils/tokens');
+const { deleteAccount } = require('../utils/deleteAccount');
 const { MONTHLY_LIMIT_SECONDS, currentPeriod } = require('../utils/voiceQuota');
 const { MAX_TRACK_SECONDS } = require('../utils/audio');
 const { t } = require('../utils/apiMessages');
+
+const canConfirmVkDeletion = (user, token) => {
+  const age = Date.now() / 1000 - (token.authTime ?? token.iat);
+  return Boolean(user?.vkId && age >= 0 && age < 600);
+};
 
 module.exports.getUserById = (req, res, next) => {
   User.findById(req.user._id)
@@ -21,6 +29,7 @@ module.exports.getUserById = (req, res, next) => {
 
       res.send({
         data: user,
+        canConfirmVkDeletion: canConfirmVkDeletion(user, req.user),
         voiceQuota: {
           usedSeconds,
           leftSeconds: Math.max(0, MONTHLY_LIMIT_SECONDS - usedSeconds),
@@ -114,8 +123,16 @@ module.exports.updateUserAvatar = (req, res, next) => {
 
   const url = `/api/uploads/${req.file.filename}`;
 
-  return User.findByIdAndUpdate(req.user._id, { avatar: url }, { new: true })
-    .then((user) => res.send({ data: { avatar: user.avatar } }))
+  return User.findOneAndUpdate({ _id: req.user._id, deleting: { $ne: true } },
+    { avatar: url },
+    { new: true })
+    .then(async (user) => {
+      if (!user) {
+        await fs.promises.unlink(req.file.path).catch(() => {});
+        return next({ statusCode: 401, message: t(req, 'api.authRequired') });
+      }
+      return res.send({ data: { avatar: user.avatar } });
+    })
     .catch(() => {
       const e = new Error(t(req, 'api.default'));
       e.statusCode = 500;
@@ -132,17 +149,18 @@ module.exports.updateUserPassword = (req, res, next) => {
       e.statusCode = 404;
       return e;
     })
-    .then((user) => bcrypt.compare(oldPassword, user.password))
-    .then((matched) => {
-      if (!matched) {
-        const e = new Error(t(req, 'api.wrongCurrentPassword'));
-        e.statusCode = 401;
-        throw e;
+    .then(async (user) => {
+      if (!(await bcrypt.compare(oldPassword, user.password))) {
+        throw Object.assign(new Error(t(req, 'api.wrongCurrentPassword')), { statusCode: 401 });
       }
-      return bcrypt.hash(newPassword, 10);
-    })
-    .then((hash) => User.findByIdAndUpdate(req.user._id, { password: hash }))
-    .then(() => {
+      const password = await bcrypt.hash(newPassword, 10);
+      const updated = await User.findOneAndUpdate(
+        { _id: user._id, password: user.password, deleting: { $ne: true } },
+        { $set: { password }, $inc: { tokenVersion: 1 } },
+        { new: true },
+      );
+      if (!updated) throw Object.assign(new Error(t(req, 'api.authRequired')), { statusCode: 401 });
+      issueToken(res, updated);
       res.send({ ok: true, message: t(req, 'api.passwordChanged') });
     })
     .catch((err) => {
@@ -154,4 +172,21 @@ module.exports.updateUserPassword = (req, res, next) => {
         next(e);
       }
     });
+};
+
+module.exports.deleteMe = async (req, res, next) => {
+  try {
+    const user = await User.findById(req.user._id).select('+password');
+    const recent = canConfirmVkDeletion(user, req.user);
+    const password = req.body?.password;
+    const matched = user && typeof password === 'string' && await bcrypt.compare(password, user.password);
+    if (!recent && !matched) {
+      return next({ statusCode: 403, message: t(req, 'api.deleteConfirmationRequired') });
+    }
+    await deleteAccount(user._id, { password: user.password });
+    clearToken(res);
+    return res.send({ ok: true, message: t(req, 'api.userDeleted') });
+  } catch (err) {
+    return next(err);
+  }
 };

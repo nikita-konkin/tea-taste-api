@@ -214,6 +214,8 @@ const userSchema = new mongoose.Schema(
       extractedAt: { type: Date },
     },
 
+    revision: { type: Number, default: 0 },
+    seq: { type: Number, default: 0 },
     owner: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'user',
@@ -237,6 +239,8 @@ const userSchema = new mongoose.Schema(
 );
 
 userSchema.index({ owner: 1, sessionId: 1 });
+userSchema.index({ owner: 1, seq: 1 });
+userSchema.index({ owner: 1, _id: 1 });
 userSchema.index({ publicAccess: 1, createdAt: -1 });
 // Sparse: pre-migration documents have no slug at all, and a plain unique index
 // would treat every one of their missing values as the same null and reject all

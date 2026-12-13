@@ -1,4 +1,6 @@
-require('dotenv').config();
+const dotenv = require('dotenv');
+
+if (process.env.NODE_ENV !== 'test') dotenv.config();
 const createError = require('http-errors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
@@ -13,6 +15,7 @@ const locale = require('./middlewares/locale');
 const { tFor } = require('./utils/apiMessages');
 const { hasFfmpeg } = require('./utils/audio');
 const { resume: resumeVoiceJobs } = require('./utils/voiceJob');
+const { resumeAccountDeletions } = require('./utils/deleteAccount');
 
 const app = express();
 
@@ -112,6 +115,7 @@ app.use(require('./routes/brewings').publicRouter);
 
 app.use(auth);
 app.use(require('./routes/users'));
+app.use(require('./routes/sync'));
 app.use(require('./routes/uploads').privateRouter);
 app.use(require('./routes/admin').privateRouter);
 app.use(require('./routes/suggestions').privateRouter);
@@ -120,6 +124,7 @@ app.use(require('./routes/aromas').privateRouter);
 app.use(require('./routes/tastes').privateRouter);
 app.use(require('./routes/brewings').privateRouter);
 app.use(require('./routes/teaforms').privateRouter);
+app.use(require('./routes/extract'));
 
 // 404
 app.use((req, res, next) => {
@@ -175,6 +180,7 @@ async function start() {
     hasFfmpeg().then((ready) => {
       if (!ready) console.warn('ffmpeg not found — voice notes will be rejected');
     });
+    resumeAccountDeletions().catch((err) => console.error('Account deletion recovery failed:', err.message));
     resumeVoiceJobs()
       .then((count) => { if (count) console.log(`Resumed ${count} voice job(s)`); })
       .catch((err) => console.warn('Could not resume voice jobs:', err.message));

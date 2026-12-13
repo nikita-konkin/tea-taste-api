@@ -293,9 +293,13 @@ const run = async (owner, sessionId, resumeOperationId) => {
     }
 
     const previousTrack = form.voice && form.voice.track && form.voice.track.url;
-    await setVoice(owner, sessionId, {
+    const written = await setVoice(owner, sessionId, {
       track: { url: `/api/uploads/${trackName}`, duration },
     });
+    if (!written.matchedCount) {
+      await fs.promises.unlink(trackPath).catch(() => {});
+      return;
+    }
     if (previousTrack && previousTrack !== `/api/uploads/${trackName}`) {
       unlinkUpload(previousTrack, owner);
     }

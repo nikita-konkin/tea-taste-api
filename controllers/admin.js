@@ -7,6 +7,8 @@ const { MONTHLY_LIMIT_SECONDS, currentPeriod } = require('../utils/voiceQuota');
 const { getSettings, updateSettings } = require('../utils/settings');
 const { unlinkFormFiles, formFileUrls } = require('./teaforms');
 const { t } = require('../utils/apiMessages');
+const { mutateSession, removeSession } = require('../utils/sessionWrites');
+const { deleteAccount } = require('../utils/deleteAccount');
 
 const fail = (next, statusCode, message) => next({ message, statusCode });
 
@@ -140,17 +142,17 @@ module.exports.setFormBlocked = async (req, res, next) => {
       }
       : { blocked: false, blockedAt: null, blockedBy: null };
 
-    await Teaform.updateOne({ sessionId }, patch);
-
-    if (blocked) {
-      const scope = { sessionId, owner: form.owner };
-      await Promise.all([
-        Brewing.updateMany(scope, { publicAccess: false }),
-        Aroma.updateMany(scope, { publicAccess: false }),
-        Taste.updateMany(scope, { publicAccess: false }),
-      ]).catch(() => {});
-    }
-
+    const scope = { sessionId, owner: form.owner };
+    await mutateSession(scope, async (session, current) => {
+      if (!current) return {};
+      await Teaform.updateOne(scope, patch, { session });
+      if (blocked) {
+        await Brewing.updateMany(scope, { publicAccess: false }, { session });
+        await Aroma.updateMany(scope, { publicAccess: false }, { session });
+        await Taste.updateMany(scope, { publicAccess: false }, { session });
+      }
+      return {};
+    });
     return res.send({ data: { sessionId, blocked: Boolean(blocked) } });
   } catch (err) {
     console.error('admin setFormBlocked failed:', err);
@@ -170,18 +172,14 @@ module.exports.deleteForm = async (req, res, next) => {
     if (!form) return fail(next, 404, 'Запись не найдена.');
 
     const { owner } = form;
-    const urls = formFileUrls(form);
-
-    await Promise.all([
-      Teaform.deleteOne({ sessionId, owner }),
-      Brewing.deleteMany({ sessionId, owner }),
-      Aroma.deleteMany({ sessionId, owner }),
-      Taste.deleteMany({ sessionId, owner }),
-    ]);
-
-    res.on('finish', () => {
-      if (res.statusCode < 400) unlinkFormFiles(urls, owner);
+    const filter = { owner, sessionId };
+    const { value: urls } = await mutateSession(filter, async (session, current) => {
+      if (!current) return {};
+      await removeSession(filter, session);
+      return { changed: true, deleted: true, value: formFileUrls(current) };
     });
+    if (!urls) return fail(next, 404, t(req, 'api.notFound'));
+    unlinkFormFiles(urls, owner);
 
     return res.send({ ok: true, message: t(req, 'api.formDeleted') });
   } catch (err) {
@@ -215,22 +213,11 @@ module.exports.deleteUser = async (req, res, next) => {
   const { id } = req.params;
 
   try {
-    const user = await User.findById(id);
-    if (!user) return fail(next, 404, 'Пользователь не найден.');
-    if (user.role === 'admin') {
-      return fail(next, 403, 'Нельзя удалить администратора — сначала снимите роль.');
-    }
-
-    await Promise.all([
-      Teaform.deleteMany({ owner: id }),
-      Brewing.deleteMany({ owner: id }),
-      Aroma.deleteMany({ owner: id }),
-      Taste.deleteMany({ owner: id }),
-    ]);
-    await User.deleteOne({ _id: id });
+    await deleteAccount(id, { role: { $ne: 'admin' } });
 
     return res.send({ ok: true, message: t(req, 'api.userDeleted') });
   } catch (err) {
+    if (err.statusCode) return next(err);
     console.error('admin deleteUser failed:', err);
     return fail(next, 500, 'Ошибка по умолчанию.');
   }

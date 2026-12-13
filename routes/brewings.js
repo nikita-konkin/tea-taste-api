@@ -2,6 +2,7 @@ const privateRouter = require('express').Router();
 const publicRouter = require('express').Router();
 
 const { celebrate, Joi } = require('celebrate');
+const { brewFields } = require('../utils/sessionValidation');
 
 const {
   createBrew,
@@ -17,11 +18,7 @@ privateRouter.post(
   '/my-brewings/:sessionId/brew/:brewId',
   celebrate({
     body: Joi.object().keys({
-      description: Joi.string().min(1).max(2000),
-      brewingRating: Joi.number().integer(),
-      brewingTime: Joi.string().regex(
-        /^(2[0-3]|[01]?[0-9]):([0-5]?[0-9]):([0-5]?[0-9])$/,
-      ),
+      ...brewFields,
       publicAccess: Joi.boolean().required(),
     }),
     params: Joi.object().keys({
@@ -37,11 +34,8 @@ privateRouter.patch(
     body: Joi.object().keys({
       // aromas: Joi.array().required(),
       // tastes: Joi.array().required(),
-      description: Joi.string().min(2).max(2000),
-      brewingRating: Joi.number().integer(),
-      brewingTime: Joi.string().regex(
-        /^(2[0-3]|[01]?[0-9]):([0-5]?[0-9]):([0-5]?[0-9])$/,
-      ),
+      ...brewFields,
+      description: brewFields.description.min(2),
       publicAccess: Joi.boolean(),
     }),
     params: Joi.object().keys({
