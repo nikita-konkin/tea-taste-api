@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
+const { issueToken } = require('../utils/tokens');
 const User = require('../models/user');
 const {
   newPkce, authorizeUrl, exchangeCode, fetchUserInfo,
@@ -52,6 +52,7 @@ module.exports.startVkAuth = (req, res, next) => {
   res.cookie('vk_state', state, stateCookieOpts());
   res.cookie('vk_pkce', verifier, stateCookieOpts());
   res.cookie('vk_locale', localeFromQuery(req), stateCookieOpts());
+  res.cookie('vk_return', req.query.returnTo === 'account-delete' ? 'account-delete' : '', stateCookieOpts());
 
   return res.redirect(authorizeUrl({
     clientId: process.env.VK_CLIENT_ID,
@@ -64,7 +65,6 @@ module.exports.startVkAuth = (req, res, next) => {
 // GET /auth/vk/callback — verify state, trade the code for a profile and
 // sign the user in (creating or linking the account as needed).
 module.exports.vkCallback = async (req, res) => {
-  const { NODE_ENV, JWT_SECRET } = process.env;
   const { code, state, device_id: deviceId } = req.query;
   const savedState = req.cookies.vk_state;
   const verifier = req.cookies.vk_pkce;
@@ -72,6 +72,8 @@ module.exports.vkCallback = async (req, res) => {
   res.clearCookie('vk_state');
   res.clearCookie('vk_pkce');
   res.clearCookie('vk_locale');
+  const suffix = req.cookies.vk_return === 'account-delete' ? 'returnTo=account-delete' : '';
+  res.clearCookie('vk_return');
 
   // Every exit from here goes back to the language the user left in — landing
   // an English reader on a Russian error page is a worse failure than the one
@@ -80,7 +82,7 @@ module.exports.vkCallback = async (req, res) => {
 
   const fail = (reason) => {
     console.error('VK auth failed:', reason);
-    return res.redirect(`${back('/sign-in')}?vk_error=1`);
+    return res.redirect(`${back('/sign-in')}?vk_error=1${suffix ? `&${suffix}` : ''}`);
   };
 
   if (!code || !state || !savedState || !verifier || state !== savedState) {
@@ -116,7 +118,7 @@ module.exports.vkCallback = async (req, res) => {
       // stops the half of sign-ups that go through the form. Accounts that
       // already exist — matched by vkId or linked by email above — still get in.
       if (!await isRegistrationOpen()) {
-        return res.redirect(`${back('/sign-in')}?vk_error=closed`);
+        return res.redirect(`${back('/sign-in')}?vk_error=closed${suffix ? `&${suffix}` : ''}`);
       }
 
       // VK-only account: satisfy the required password with a random one
@@ -132,21 +134,13 @@ module.exports.vkCallback = async (req, res) => {
       });
     }
 
-    const token = jwt.sign(
-      { _id: user._id },
-      NODE_ENV === 'production' ? JWT_SECRET : 'dev-secret',
-    );
-    res.cookie('jwt', token, {
-      maxAge: 180 * 24 * 60 * 60 * 1000,
-      httpOnly: NODE_ENV === 'production',
-      secure: NODE_ENV === 'production',
-      domain: NODE_ENV === 'production' ? '.teaform.ru' : '',
-    });
+    if (user.deleting) return fail('Account deletion is in progress.');
+    issueToken(res, user);
 
     // An existing account's own stored preference wins over the page they
     // happened to click the button on; a brand-new one has just been given
     // that page's language, so the two agree.
-    return res.redirect(`${frontendBase()}${localizePath('/oauth/vk', user.language || locale)}`);
+    return res.redirect(`${frontendBase()}${localizePath('/oauth/vk', user.language || locale)}${suffix ? `?${suffix}` : ''}`);
   } catch (err) {
     return fail(err.message);
   }

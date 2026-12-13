@@ -58,6 +58,7 @@ const MESSAGES = {
     'api.suggestionNotFound': 'Предложение не найдено.',
     'api.formDeleted': 'Запись удалена.',
     'api.userDeleted': 'Пользователь и его данные удалены.',
+    'api.deleteConfirmationRequired': '??????????? ???????? ??????? ??? ??????? ????? VK ??????.',
     'api.vkNotConfigured': 'Вход через VK не настроен.',
     'api.tooManyRequests': 'Слишком много запросов с этого IP-адреса. Повторите попытку позже.',
     'api.tooManyLogins': 'Слишком много попыток входа. Повторите попытку позже.',
@@ -65,6 +66,7 @@ const MESSAGES = {
     'api.blockedCannotPublish': 'Запись скрыта администратором и не может быть опубликована.',
     'api.registrationClosed': 'Регистрация новых аккаунтов временно закрыта.',
     'api.noRecordings': 'У этой дегустации нет записей.',
+    'api.extractQuota': 'Месячный лимит заполнений формы исчерпан, попробуйте в следующем месяце.',
   },
   en: {
     'validation.required': 'Enter “{field}”',
@@ -113,6 +115,7 @@ const MESSAGES = {
     'api.suggestionNotFound': 'Suggestion not found.',
     'api.formDeleted': 'Tasting deleted.',
     'api.userDeleted': 'The user and their data have been deleted.',
+    'api.deleteConfirmationRequired': 'Confirm deletion with your password or sign in with VK again.',
     'api.vkNotConfigured': 'VK sign-in is not configured.',
     'api.tooManyRequests': 'Too many requests from this IP address. Please try again later.',
     'api.tooManyLogins': 'Too many sign-in attempts. Please try again later.',
@@ -120,6 +123,7 @@ const MESSAGES = {
     'api.blockedCannotPublish': 'An administrator has hidden this tasting, so it cannot be published.',
     'api.registrationClosed': 'New registrations are closed for now.',
     'api.noRecordings': 'This tasting has no recordings.',
+    'api.extractQuota': 'The monthly allowance for filling the form is used up, try again next month.',
   },
   zh: {
     'validation.required': '请输入“{field}”',
@@ -168,6 +172,7 @@ const MESSAGES = {
     'api.suggestionNotFound': '未找到该建议。',
     'api.formDeleted': '记录已删除。',
     'api.userDeleted': '该用户及其数据已删除。',
+    'api.deleteConfirmationRequired': '??????????????? VK ???',
     'api.vkNotConfigured': '未配置 VK 登录。',
     'api.tooManyRequests': '来自此 IP 的请求过多，请稍后再试。',
     'api.tooManyLogins': '登录尝试次数过多，请稍后再试。',
@@ -175,6 +180,7 @@ const MESSAGES = {
     'api.blockedCannotPublish': '管理员已隐藏该记录，无法公开发布。',
     'api.registrationClosed': '暂时关闭新账户注册。',
     'api.noRecordings': '该记录没有录音。',
+    'api.extractQuota': '本月填写表单的次数已用完，请下个月再试。',
   },
 };
 

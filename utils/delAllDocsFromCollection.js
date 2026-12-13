@@ -1,38 +1,16 @@
-module.exports.delBySessionID = (req, res, next, schema) => {
-  const { sessionId } = req.params;
-  const owner = req.user._id;
+const { mutateSiteSession } = require('./sessionWrites');
+const { t } = require('./apiMessages');
 
-  schema.findOne({
-    owner,
-    sessionId,
-  })
-    .orFail(() => {
-      const e = new Error('404 — Запись не найдена.');
-      e.statusCode = 404;
-      return e;
-    })
-    .then(() =>
-      schema.deleteMany({
-        owner,
-        sessionId,
-      }),
-    )
-    .then((data) => {
-      res.send({
-        data,
-      });
-    })
-    .catch((err) => {
-      if (err.statusCode) {
-        next(err);
-      } else if (err.name === 'CastError') {
-        const e = new Error('400 — Переданы некорректные данные.');
-        e.statusCode = 400;
-        next(e);
-      } else {
-        const e = new Error('500 — Ошибка по умолчанию.');
-        e.statusCode = 500;
-        next(e);
-      }
+module.exports.delBySessionID = async (req, res, next, model) => {
+  const filter = { owner: req.user._id, sessionId: req.params.sessionId };
+  try {
+    const { value } = await mutateSiteSession(req, async (session) => {
+      const data = await model.deleteMany(filter, { session });
+      return { value: data, changed: data.deletedCount > 0 };
     });
+    if (!value.deletedCount) return next({ statusCode: 404, message: t(req, 'api.notFound') });
+    return res.send({ data: value });
+  } catch (err) {
+    return next(err);
+  }
 };

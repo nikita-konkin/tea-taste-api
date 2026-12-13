@@ -2,6 +2,9 @@ const privateRouter = require('express').Router();
 const publicRouter = require('express').Router();
 
 const { celebrate, Joi } = require('celebrate');
+const { descriptorFields } = require('../utils/sessionValidation');
+
+const fields = descriptorFields('taste');
 
 const {
   createTaste,
@@ -17,9 +20,8 @@ privateRouter.post(
   '/my-tastes/:sessionId/brew/:brewId/taste/:tasteId',
   celebrate({
     body: Joi.object().keys({
-      tasteStage1: Joi.string().min(2).max(30).required(),
-      tasteStage2: Joi.string().min(0).max(30),
-      tasteStage3: Joi.string().min(0).max(30),
+      ...fields,
+      tasteStage1: fields.tasteStage1.required(),
       publicAccess: Joi.boolean().required(),
     }),
     params: Joi.object().keys({
@@ -34,9 +36,7 @@ privateRouter.patch(
   '/my-tastes/:sessionId/brew/:brewId/taste/:tasteId',
   celebrate({
     body: Joi.object().keys({
-      tasteStage1: Joi.string().min(2).max(30),
-      tasteStage2: Joi.string().min(0).max(30),
-      tasteStage3: Joi.string().min(0).max(30),
+      ...fields,
       publicAccess: Joi.boolean(),
     }),
     params: Joi.object().keys({

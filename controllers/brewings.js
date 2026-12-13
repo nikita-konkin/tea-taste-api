@@ -1,3 +1,4 @@
+const { mutateSiteSession } = require('../utils/sessionWrites');
 const Brewing = require('../models/brewing');
 const Aroma = require('../models/aroma');
 const Taste = require('../models/taste');
@@ -13,30 +14,35 @@ module.exports.createBrew = (req, res, next) => {
   const { sessionId } = req.params;
   const brewingCount = req.params.brewId;
 
-  Brewing.updateMany(
-    { sessionId, brewingCount, owner },
-    {
-      $setOnInsert: {
-        // aromas: aromas,
-        // tastes: tastes,
-        description,
-        brewingRating,
-        brewingTime,
-        sessionId,
-        brewingCount,
-        owner,
-        publicAccess,
+  mutateSiteSession(req, async (session) => {
+    const value = await Brewing.updateMany(
+      { sessionId, brewingCount, owner },
+      {
+        $setOnInsert: {
+          // aromas: aromas,
+          // tastes: tastes,
+          description,
+          brewingRating,
+          brewingTime,
+          sessionId,
+          brewingCount,
+          owner,
+          publicAccess,
+        },
       },
-    },
-    { upsert: true },
-  )
-    .then((brew) =>
+      { upsert: true, session },
+    );
+    return { value, changed: value.upsertedCount > 0 };
+  })
+    .then(({ value: brew }) =>
       res.send({
         brew,
       }),
     )
     .catch((err) => {
-      if (err.name === 'ValidationError') {
+      if (err.statusCode) {
+        next(err);
+      } else if (err.name === 'ValidationError') {
         const e = new Error(
           '400 — Переданы некорректные данные.',
         );
@@ -57,26 +63,34 @@ module.exports.patchBrew = (req, res, next) => {
   const { sessionId } = req.params;
   const brewingCount = req.params.brewId;
 
-  Brewing.findOneAndUpdate(
-    { sessionId, brewingCount, owner },
-    {
-      description,
-      brewingRating,
-      brewingTime,
-      sessionId,
-      brewingCount,
-      owner,
-      publicAccess,
-    },
-    { new: true },
-  )
-    .then((brew) =>
+  mutateSiteSession(req, async (session) => {
+    const previous = await Brewing.findOne({ owner, sessionId, brewingCount }).session(session);
+    const value = await Brewing.findOneAndUpdate(
+      { sessionId, brewingCount, owner },
+      {
+        description,
+        brewingRating,
+        brewingTime,
+        sessionId,
+        brewingCount,
+        owner,
+        publicAccess,
+      },
+      { session, new: true },
+    );
+    const changed = previous && Object.entries({ description, brewingRating, brewingTime })
+      .some(([key, item]) => item !== undefined && previous[key] !== item);
+    return { value, changed };
+  })
+    .then(({ value: brew }) =>
       res.send({
         data: brew,
       }),
     )
     .catch((err) => {
-      if (err.name === 'ValidationError') {
+      if (err.statusCode) {
+        next(err);
+      } else if (err.name === 'ValidationError') {
         const e = new Error(
           '400 — Переданы некорректные данные.',
         );
@@ -108,14 +122,16 @@ module.exports.delBrewSelective = (req, res, next) => {
   const { sessionId, brewId } = req.params;
   const filter = { owner, sessionId, brewingCount: brewId };
 
-  Promise.all([
-    Brewing.deleteMany(filter),
-    Aroma.deleteMany(filter),
-    Taste.deleteMany(filter),
-  ])
-    .then(([brews, aromas, tastes]) => {
+  mutateSiteSession(req, async (session) => {
+    const brews = await Brewing.deleteMany(filter, { session });
+    const aromas = await Aroma.deleteMany(filter, { session });
+    const tastes = await Taste.deleteMany(filter, { session });
+    const changed = brews.deletedCount + aromas.deletedCount + tastes.deletedCount > 0;
+    return { changed, value: { brews, aromas, tastes } };
+  })
+    .then(({ value: { brews, aromas, tastes } }) => {
       if (brews.deletedCount === 0) {
-        const e = new Error('404 — Запись не найдена.');
+        const e = new Error('404 ? ?????? ?? ???????.');
         e.statusCode = 404;
         return next(e);
       }

@@ -2,6 +2,9 @@ const privateRouter = require('express').Router();
 const publicRouter = require('express').Router();
 
 const { celebrate, Joi } = require('celebrate');
+const { descriptorFields } = require('../utils/sessionValidation');
+
+const fields = descriptorFields('aroma');
 
 const {
   createAroma,
@@ -17,9 +20,8 @@ privateRouter.post(
   '/my-aromas/:sessionId/brew/:brewId/aroma/:aromaId',
   celebrate({
     body: Joi.object().keys({
-      aromaStage1: Joi.string().min(2).max(30).required(),
-      aromaStage2: Joi.string().min(0).max(30),
-      aromaStage3: Joi.string().min(0).max(30),
+      ...fields,
+      aromaStage1: fields.aromaStage1.required(),
       publicAccess: Joi.boolean().required(),
     }),
     params: Joi.object().keys({
@@ -35,9 +37,7 @@ privateRouter.patch(
   '/my-aromas/:sessionId/brew/:brewId/aroma/:aromaId',
   celebrate({
     body: Joi.object().keys({
-      aromaStage1: Joi.string().min(2).max(30),
-      aromaStage2: Joi.string().min(0).max(30),
-      aromaStage3: Joi.string().min(0).max(30),
+      ...fields,
       publicAccess: Joi.boolean(),
     }),
     params: Joi.object().keys({

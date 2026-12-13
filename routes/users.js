@@ -6,6 +6,7 @@ const {
 } = require('celebrate');
 
 const {
+  deleteMe,
   getUserById,
   updateUserProfile,
   updateUserPassword,
@@ -22,6 +23,7 @@ const passwordSchema = Joi.string()
   .min(4);
 
 router.get('/profile/me', getUserById);
+router.delete('/profile/me', deleteMe);
 
 router.patch('/profile/me', celebrate({
   body: Joi.object().keys({

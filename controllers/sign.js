@@ -1,35 +1,24 @@
 const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
+const { issueToken, readToken, clearToken } = require('../utils/tokens');
+const { Revoked } = require('../models/sync');
+const { transaction } = require('../utils/sessionWrites');
 const User = require('../models/user');
 const { isRegistrationOpen, REGISTRATION_CLOSED_MESSAGE } = require('../utils/settings');
 const { t } = require('../utils/apiMessages');
-
-const { NODE_ENV, JWT_SECRET } = process.env;
 
 module.exports.loginUser = (req, res, next) => {
   const { email, password } = req.body;
 
   User.findOne({ email }).select('+password')
     .then((user) => {
-      if (!user) throw new Error(t(req, 'api.wrongCredentials'));
+      if (!user || user.deleting) throw new Error(t(req, 'api.wrongCredentials'));
 
       return bcrypt.compare(password, user.password).then((matched) => ({ matched, user }));
     })
     .then(({ matched, user }) => {
       if (!matched) throw new Error(t(req, 'api.wrongCredentials'));
 
-      const token = jwt.sign(
-        { _id: user._id },
-        NODE_ENV === 'production' ? JWT_SECRET : 'dev-secret',
-      );
-
-      res.cookie('jwt', token, {
-        maxAge: 180 * 24 * 60 * 60 * 1000,
-        httpOnly: NODE_ENV === 'production',
-        secure: NODE_ENV === 'production',
-        domain: NODE_ENV === 'production' ? '.teaform.ru' : '',
-        // sameSite: 'None',
-      });
+      const token = issueToken(res, user);
 
       // The stored language rides back on the sign-in response so the app can
       // land the user in it without a second round trip. '' for the accounts
@@ -76,17 +65,25 @@ module.exports.createUser = (req, res, next) => {
     });
 };
 
-module.exports.logoutUser = (req, res, next) => {
+module.exports.logoutUser = async (req, res, next) => {
+  const payload = readToken(req.cookies.jwt);
   try {
-    res.clearCookie('jwt', {
-      httpOnly: true,
-      secure: true,
-      domain: 'teaform.ru',
-      // sameSite: 'None',
-    });
-
-    res.status(200).json({ ok: true, message: 'LogOut successful' });
+    if (payload) {
+      await transaction(async (session) => {
+        const user = await User.updateOne({ _id: payload._id, deleting: { $ne: true } },
+          { $currentDate: { updatedAt: true } },
+          { session, timestamps: false });
+        if (user.matchedCount) {
+          await Revoked.updateOne({ jti: payload.jti }, {
+            $max: { expiresAt: new Date(payload.exp * 1000) },
+            $setOnInsert: { owner: payload._id },
+          }, { upsert: true, session });
+        }
+      });
+    }
+    clearToken(res);
+    return res.status(200).json({ ok: true, message: 'LogOut successful' });
   } catch (err) {
-    next({ message: t(req, 'api.authRequired'), statusCode: 401 });
+    return next(err);
   }
 };

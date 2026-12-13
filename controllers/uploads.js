@@ -5,6 +5,14 @@ const { uploadDir } = require('../middlewares/upload');
 const { normalizeToMp3, hasFfmpeg } = require('../utils/audio');
 const { makeThumb, removeThumb } = require('../utils/thumbnail');
 const { t } = require('../utils/apiMessages');
+const User = require('../models/user');
+
+async function keepIfActive(req, files) {
+  if (await User.exists({ _id: req.user._id, deleting: { $ne: true } })) return;
+  await Promise.all(files.filter(Boolean).map((file) =>
+    fs.promises.unlink(path.join(uploadDir, file)).catch(() => {})));
+  throw Object.assign(new Error(t(req, 'api.authRequired')), { statusCode: 401 });
+}
 
 // Uploads are document-agnostic on purpose: the tasting form is only created
 // at the last step of the wizard, while the earlier steps live in localStorage
@@ -19,15 +27,18 @@ module.exports.createTeaPhoto = async (req, res, next) => {
 
   // A 320px WebP for the feed, which renders these at 130px. Best-effort: an
   // empty string means the card shows the original, exactly as it did before.
-  const thumb = await makeThumb(req.file.filename);
-
-  // Served by express at /uploads, reached by the browser through the /api proxy.
-  return res.send({
-    data: {
-      url: `/api/uploads/${req.file.filename}`,
-      ...(thumb ? { thumb: `/api/uploads/${thumb}` } : {}),
-    },
-  });
+  try {
+    const thumb = await makeThumb(req.file.filename);
+    await keepIfActive(req, [req.file.filename, thumb]);
+    return res.send({
+      data: {
+        url: `/api/uploads/${req.file.filename}`,
+        ...(thumb ? { thumb: `/api/uploads/${thumb}` } : {}),
+      },
+    });
+  } catch (err) {
+    return next(err);
+  }
 };
 
 // A voice note follows the same document-agnostic rule as a photo, with one
@@ -53,9 +64,10 @@ module.exports.createVoice = (req, res, next) => {
       }
       return normalizeToMp3(raw);
     })
-    .then(({ filename, duration }) => res.send({
-      data: { url: `/api/uploads/${filename}`, duration },
-    }))
+    .then(async ({ filename, duration }) => {
+      await keepIfActive(req, [filename]);
+      return res.send({ data: { url: `/api/uploads/${filename}`, duration } });
+    })
     .catch((err) => {
       fs.promises.unlink(raw).catch(() => {});
       if (err.statusCode) return next(err);

@@ -33,7 +33,7 @@ const userSchema = new mongoose.Schema({
     type: Number,
     required: true,
   },
-});
+}, { timestamps: true });
 
 userSchema.index({ owner: 1, sessionId: 1 });
 

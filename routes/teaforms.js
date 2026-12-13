@@ -1,5 +1,6 @@
 const express = require('express');
 const { celebrate, Joi } = require('celebrate');
+const { headerFields } = require('../utils/sessionValidation');
 
 const {
   createTeaForm,
@@ -30,24 +31,8 @@ const teaFormValidation = celebrate({
     // The mongoose schema still marks several of these required, which is
     // decorative on this path: createTeaForm writes through updateMany/upsert and
     // patchTeaForm through findOneAndUpdate, and neither runs validators.
-    nameRU: Joi.string().min(2).max(60),
-    country: Joi.string().min(2).max(60).allow(''),
-    shop: Joi.string().min(2).max(60).allow(''),
-    type: Joi.string().min(2).max(60).allow(''),
-    weight: Joi.number().integer(),
-    water: Joi.string().min(2).max(60).allow(''),
-    volume: Joi.number().integer(),
-    temperature: Joi.number().integer(),
-    price: Joi.number().precision(4),
-    teaware: Joi.string().min(2).max(60).allow(''),
-    brewingtype: Joi.string().min(2).max(60).allow(''),
+    ...headerFields,
     publicAccess: Joi.boolean(),
-    averageRating: Joi.number().min(1).max(10).precision(2),
-    // Free text about the tea as a whole, and about the smell of the dry leaf.
-    // Same 2000 characters a пролив description gets, and .allow('') so an
-    // edit that empties the box actually clears the stored value.
-    description: Joi.string().max(2000).allow(''),
-    dryAromaDescription: Joi.string().max(2000).allow(''),
     // Optional so existing clients that omit it keep working, and explicitly
     // without .default([]) — celebrate replaces req.body with Joi's output, so
     // a default would wipe the stored photos on every PATCH that omits the key.

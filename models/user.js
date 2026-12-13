@@ -64,6 +64,9 @@ const userSchema = new mongoose.Schema({
     unique: true,
     sparse: true,
   },
+  tokenVersion: { type: Number, default: 0 },
+  syncSeq: { type: Number, default: 0 },
+  deleting: { type: Boolean, default: false },
   role: {
     type: String,
     enum: ['user', 'admin'],
@@ -91,6 +94,17 @@ const userSchema = new mongoose.Schema({
     type: String,
     default: '',
   },
+  // Form extraction is billed to the DeepSeek account, so the monthly
+  // allowance is counted here rather than trusted to the client. extractPeriod
+  // is YYYY-MM: a different month means the counter starts over.
+  extractCount: {
+    type: Number,
+    default: 0,
+  },
+  extractPeriod: {
+    type: String,
+    default: '',
+  },
   passwordResetToken: {
     type: String,
     select: false,
@@ -100,7 +114,17 @@ const userSchema = new mongoose.Schema({
     select: false,
   },
 },
-{ timestamps: true },
+{
+  timestamps: true,
+  toJSON: {
+    transform: (doc, result) => {
+      const {
+        tokenVersion, syncSeq, deleting, extractCount, extractPeriod, ...profile
+      } = result;
+      return profile;
+    },
+  },
+},
 );
 
 module.exports = mongoose.model('user', userSchema);

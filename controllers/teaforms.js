@@ -1,11 +1,10 @@
 const path = require('path');
 const fs = require('fs');
 
+const { isDeepStrictEqual } = require('util');
 const TeaForm = require('../models/teaform');
-const Brewing = require('../models/brewing');
-const Aroma = require('../models/aroma');
-const Taste = require('../models/taste');
-const { delBySessionID } = require('../utils/delAllDocsFromCollection');
+const { children, mutateSiteSession, removeSession } = require('../utils/sessionWrites');
+const { headerFields } = require('../utils/sessionValidation');
 const { getTeaDataBySessionIdAndOwner } = require('../utils/getTeaDataBy');
 const { uploadDir } = require('../middlewares/upload');
 const { ownsUpload } = require('./uploads');
@@ -86,40 +85,43 @@ module.exports.createTeaForm = (req, res, next) => {
   // deliberate act in /my_forms, after the owner has heard it back.
   const publishable = voiceDoc ? false : publicAccess;
 
-  const insert = (slug) => TeaForm.updateMany(
-    {
-      sessionId,
-      owner,
-    },
-    {
-      $setOnInsert: {
-        nameRU: title,
-        country,
-        shop,
-        type,
-        weight,
-        water,
-        volume,
-        temperature,
-        price,
-        teaware,
-        brewingtype,
-        publicAccess: publishable,
-        description,
-        dryAromaDescription,
+  const insert = (slug) => mutateSiteSession(req, async (session) => {
+    const value = await TeaForm.updateMany(
+      {
         sessionId,
-        // Omitted rather than written empty when there is none: the unique index
-        // ignores a missing slug but treats '' as a value two documents would be
-        // colliding on.
-        ...(slug ? { slug } : {}),
         owner,
-        averageRating,
-        photos,
-        voice: voiceDoc,
       },
-    },
-    { upsert: true },
-  );
+      {
+        $setOnInsert: {
+          nameRU: title,
+          country,
+          shop,
+          type,
+          weight,
+          water,
+          volume,
+          temperature,
+          price,
+          teaware,
+          brewingtype,
+          publicAccess: publishable,
+          description,
+          dryAromaDescription,
+          sessionId,
+          // Omitted rather than written empty when there is none: the unique index
+          // ignores a missing slug but treats '' as a value two documents would be
+          // colliding on.
+          ...(slug ? { slug } : {}),
+          owner,
+          averageRating,
+          photos,
+          voice: voiceDoc,
+        },
+      },
+      { upsert: true, session },
+    );
+    return { value, changed: value.upsertedCount > 0, created: value.upsertedCount > 0 };
+  });
 
   // The readable URL is an alias, not the tasting's identity — sessionId always
   // resolves it. So on the vanishingly rare slug collision the tasting is saved
@@ -131,10 +133,10 @@ module.exports.createTeaForm = (req, res, next) => {
       console.warn(`Slug collision for ${sessionId}; saved without one.`);
       return insert('');
     })
-    .then((form) => {
+    .then(({ value: form, revision }) => {
       // After the response: merging and recognition take far longer than a
       // request may, and the tasting is saved either way.
-      if (voiceDoc) enqueue(owner, sessionId);
+      if (voiceDoc && revision) enqueue(owner, sessionId);
       return res.send({
         data: form,
       });
@@ -464,36 +466,30 @@ module.exports.patchTeaForm = (req, res, next) => {
   // Same rule as creation: the slug is cosmetic and sessionId always resolves,
   // so a collision must not cost the user their edit. The tasting keeps the
   // address it already had.
-  TeaForm.findOneAndUpdate(filter, update, { new: true })
+  const patch = (fields) => mutateSiteSession(req, async (session, existing) => {
+    if (publicAccess === true && existing?.blocked) {
+      throw Object.assign(new Error(t(req, 'api.blockedCannotPublish')), { statusCode: 403 });
+    }
+    const value = await TeaForm.findOneAndUpdate(filter, fields, { new: true, session }).lean();
+    if (value && typeof publicAccess === 'boolean') {
+      const [Brewing, Aroma, Taste] = children;
+      await Brewing.updateMany({ owner, sessionId }, { publicAccess }, { session });
+      await Aroma.updateMany({ owner, sessionId }, { publicAccess }, { session });
+      await Taste.updateMany({ owner, sessionId }, { publicAccess }, { session });
+    }
+    const changed = value && [...Object.keys(headerFields), 'photos'].some((key) =>
+      !isDeepStrictEqual(value[key], existing[key]));
+    return { value, changed };
+  });
+  patch(update)
     .catch((err) => {
       if (!isDuplicateSlug(err)) throw err;
       console.warn(`Slug collision renaming ${sessionId}; address left unchanged.`);
       const { slug, ...rest } = update;
-      return TeaForm.findOneAndUpdate(filter, rest, { new: true });
+      return patch(rest);
     })
-    .then(async (form) => {
-      if (!form && publicAccess === true) {
-        const blockedForm = await TeaForm.findOne({ sessionId, owner }).select('blocked');
-        if (blockedForm && blockedForm.blocked) {
-          const e = new Error(t(req, 'api.blockedCannotPublish'));
-          e.statusCode = 403;
-          throw e;
-        }
-      }
-
-      // publicAccess is duplicated onto every brewing, aroma and taste, and the
-      // public endpoints filter on each document's own copy. Updating only the
-      // teaform published the tasting while leaving its проливы invisible —
-      // reachable for any recording, since those are forced private at creation
-      // and therefore always published by a later toggle.
-      if (typeof publicAccess === 'boolean') {
-        await Promise.all([
-          Brewing.updateMany({ owner, sessionId }, { publicAccess }),
-          Aroma.updateMany({ owner, sessionId }, { publicAccess }),
-          Taste.updateMany({ owner, sessionId }, { publicAccess }),
-        ]).catch(() => {});
-      }
-
+    .then(({ value: form, revision, seq }) => {
+      if (revision) Object.assign(form, { revision, seq });
       if (segments && segments.length) enqueue(owner, sessionId);
       return res.send({
         data: form,
@@ -684,7 +680,7 @@ const formFileUrls = (form) => {
   if (!form) return [];
   const voice = form.voice || {};
   return [
-    ...(form.photos || []).map((photo) => photo.url),
+    ...(form.photos || []).flatMap((photo) => [photo.url, photo.thumb]),
     ...(voice.segments || []).map((segment) => segment.url),
     (voice.track && voice.track.url) || '',
   ].filter(Boolean);
@@ -696,15 +692,17 @@ const formFileUrls = (form) => {
 module.exports.unlinkFormFiles = unlinkFormFiles;
 module.exports.formFileUrls = formFileUrls;
 
-module.exports.delTeaFormBySessionID = (req, res, next) => {
-  // Read the file list before delBySessionID removes the document.
-  TeaForm.findOne({ owner: req.user._id, sessionId: req.params.sessionId })
-    .catch(() => null)
-    .then((form) => {
-      const urls = formFileUrls(form);
-      res.on('finish', () => {
-        if (res.statusCode < 400) unlinkFormFiles(urls, req.user._id);
-      });
-      delBySessionID(req, res, next, TeaForm);
+module.exports.delTeaFormBySessionID = async (req, res, next) => {
+  const filter = { owner: req.user._id, sessionId: req.params.sessionId };
+  try {
+    const { value } = await mutateSiteSession(req, async (session, form) => {
+      if (!form) throw Object.assign(new Error(t(req, 'api.notFound')), { statusCode: 404 });
+      const data = await removeSession(filter, session);
+      return { changed: true, deleted: true, value: { data, files: formFileUrls(form) } };
     });
+    unlinkFormFiles(value.files, filter.owner);
+    return res.send({ data: value.data });
+  } catch (err) {
+    return next(err);
+  }
 };
