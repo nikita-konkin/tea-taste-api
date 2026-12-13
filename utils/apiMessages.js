@@ -12,6 +12,28 @@
 
 const MESSAGES = {
   ru: {
+    'validation.required': 'Укажите поле «{field}»',
+    'validation.invalid': 'Недопустимое значение в поле «{field}»',
+    'validation.empty': 'Поле «{field}» не может быть пустым',
+    'validation.unknown': 'Поле «{field}» не допускается',
+    'validation.email': 'Введите действительный адрес электронной почты',
+    'validation.password': 'Пароль должен содержать от 4 до 30 символов, включая строчные и прописные буквы, цифры и спецсимволы',
+    'validation.pattern': 'Неверный формат поля «{field}»',
+    'validation.string': 'Поле «{field}» должно быть строкой',
+    'validation.short': 'Поле «{field}» должно содержать не менее {limit} символов',
+    'validation.long': 'Поле «{field}» должно содержать не более {limit} символов',
+    'validation.length': 'Поле «{field}» должно содержать ровно {limit} символов',
+    'validation.number': 'Поле «{field}» должно быть числом',
+    'validation.integer': 'Поле «{field}» должно быть целым числом',
+    'validation.min': 'Значение поля «{field}» должно быть не меньше {limit}',
+    'validation.max': 'Значение поля «{field}» должно быть не больше {limit}',
+    'validation.precision': 'Поле «{field}» допускает не более {limit} знаков после запятой',
+    'validation.objectMin': 'Укажите хотя бы {limit} полей',
+    'validation.field.password': 'пароль',
+    'validation.field.newPassword': 'новый пароль',
+    'validation.field.oldPassword': 'текущий пароль',
+    'validation.field.nickname': 'никнейм',
+    'validation.field.text': 'текст',
     'api.default': 'Ошибка по умолчанию.',
     'api.notFound': 'Запись не найдена.',
     'api.badData': 'Переданы некорректные данные.',
@@ -45,6 +67,28 @@ const MESSAGES = {
     'api.noRecordings': 'У этой дегустации нет записей.',
   },
   en: {
+    'validation.required': 'Enter “{field}”',
+    'validation.invalid': 'Enter a valid value for “{field}”',
+    'validation.empty': '“{field}” cannot be empty',
+    'validation.unknown': '“{field}” is not allowed',
+    'validation.email': 'Enter a valid email address',
+    'validation.password': 'Use 4 to 30 characters with uppercase and lowercase letters, digits and symbols',
+    'validation.pattern': '“{field}” has an invalid format',
+    'validation.string': '“{field}” must be text',
+    'validation.short': '“{field}” must contain at least {limit} characters',
+    'validation.long': '“{field}” must contain at most {limit} characters',
+    'validation.length': '“{field}” must contain exactly {limit} characters',
+    'validation.number': '“{field}” must be a number',
+    'validation.integer': '“{field}” must be an integer',
+    'validation.min': '“{field}” must be at least {limit}',
+    'validation.max': '“{field}” must be at most {limit}',
+    'validation.precision': '“{field}” allows at most {limit} decimal places',
+    'validation.objectMin': 'Provide at least {limit} fields',
+    'validation.field.password': 'password',
+    'validation.field.newPassword': 'new password',
+    'validation.field.oldPassword': 'current password',
+    'validation.field.nickname': 'nickname',
+    'validation.field.text': 'text',
     'api.default': 'Something went wrong.',
     'api.notFound': 'Not found.',
     'api.badData': 'The data sent was not valid.',
@@ -78,6 +122,28 @@ const MESSAGES = {
     'api.noRecordings': 'This tasting has no recordings.',
   },
   zh: {
+    'validation.required': '请输入“{field}”',
+    'validation.invalid': '请输入有效的“{field}”',
+    'validation.empty': '“{field}”不能为空',
+    'validation.unknown': '不允许使用字段“{field}”',
+    'validation.email': '请输入有效的电子邮箱地址',
+    'validation.password': '密码必须为 4 到 30 个字符，并包含大小写字母、数字和符号',
+    'validation.pattern': '“{field}”的格式无效',
+    'validation.string': '“{field}”必须是文本',
+    'validation.short': '“{field}”至少需要 {limit} 个字符',
+    'validation.long': '“{field}”最多允许 {limit} 个字符',
+    'validation.length': '“{field}”必须正好包含 {limit} 个字符',
+    'validation.number': '“{field}”必须是数字',
+    'validation.integer': '“{field}”必须是整数',
+    'validation.min': '“{field}”不能小于 {limit}',
+    'validation.max': '“{field}”不能大于 {limit}',
+    'validation.precision': '“{field}”最多允许 {limit} 位小数',
+    'validation.objectMin': '请至少填写 {limit} 个字段',
+    'validation.field.password': '密码',
+    'validation.field.newPassword': '新密码',
+    'validation.field.oldPassword': '当前密码',
+    'validation.field.nickname': '昵称',
+    'validation.field.text': '文本',
     'api.default': '出现错误。',
     'api.notFound': '未找到记录。',
     'api.badData': '提交的数据无效。',
@@ -129,4 +195,38 @@ const t = (req, key) => {
 // function, so the language is resolved per request after all.
 const tFor = (key) => (req) => t(req, key);
 
-module.exports = { MESSAGES, DEFAULT_LOCALE, t, tFor };
+const validationRules = {
+  'any.required': 'required',
+  'object.unknown': 'unknown',
+  'object.min': 'objectMin',
+  'string.empty': 'empty',
+  'string.email': 'email',
+  'string.base': 'string',
+  'string.pattern.base': 'pattern',
+  'string.guid': 'pattern',
+  'string.hex': 'pattern',
+  'string.length': 'length',
+  'string.min': 'short',
+  'string.max': 'long',
+  'number.base': 'number',
+  'number.integer': 'integer',
+  'number.min': 'min',
+  'number.max': 'max',
+  'number.precision': 'precision',
+};
+
+function validationMessage(req, detail) {
+  if (!detail || (!detail.path.length && detail.type !== 'object.min')) return t(req, 'api.badData');
+  const { type, path, context } = detail;
+  const fieldKey = `validation.field.${path.join('.')}`;
+  const fieldName = t(req, fieldKey);
+  const field = fieldName === fieldKey ? context.label : fieldName;
+  const passwordPattern = type === 'string.pattern.base' && ['password', 'newPassword'].includes(path[0]);
+  const rule = passwordPattern ? 'password' : validationRules[type] || 'invalid';
+  return t(req, `validation.${rule}`).replace(/\{field\}/g, () => field)
+    .replace(/\{limit\}/g, () => context.limit);
+}
+
+module.exports = {
+  MESSAGES, DEFAULT_LOCALE, t, tFor, validationMessage,
+};

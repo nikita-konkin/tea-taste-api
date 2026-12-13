@@ -25,22 +25,8 @@ const { getSettings } = require('../utils/settings');
 const passwordSchema = Joi.string()
   .required()
   .pattern(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=[\]{};'":|,.<>/?]).{4,30}$/)
-  .min(4)
-  .label('пароль')
-  .messages({
-    'string.pattern.base': 'Ваш "пароль" должен содержать только буквы (как заглавные, так и строчные), цифры и символы и иметь длину от 4 до 30 символов.',
-    'string.base': 'Ваш "пароль" должен содержать только буквы (как заглавные, так и строчные), цифры и символы и иметь длину от 4 до 30 символов.',
-    'string.empty': 'Ваш "пароль" не может быть рустым.',
-    'string.min': 'Ваш "пароль" должен иметь минимум {#limit} знаков.',
-    'any.required': 'Введите "пароль".',
-  });
-const emailSchema = Joi.string().email().required().label('email')
-  .messages({
-    'string.email': 'Ваш {#label} должен быть действительным адресом электронной почты.',
-    'string.base': 'Ваш {#label} должен быть строкой.',
-    'string.empty': 'Ваш {#label} не может быть пустым.',
-    'any.required': 'Введите {#label}.',
-  });
+  .min(4);
+const emailSchema = Joi.string().email().required();
 
 router.post('/sign-in', celebrate({
   [Segments.BODY]: Joi.object().keys({
