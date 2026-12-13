@@ -10,7 +10,7 @@ const cookieParser = require('cookie-parser');
 const { isCelebrateError } = require('celebrate');
 const auth = require('./middlewares/auth');
 const locale = require('./middlewares/locale');
-const { tFor } = require('./utils/apiMessages');
+const { tFor, validationMessage } = require('./utils/apiMessages');
 const { hasFfmpeg } = require('./utils/audio');
 const { resume: resumeVoiceJobs } = require('./utils/voiceJob');
 
@@ -129,14 +129,11 @@ app.use((req, res, next) => {
 // celebrate errors
 app.use((err, req, res, next) => {
   if (isCelebrateError(err)) {
-    const errorDetails = {};
-    err.details.forEach((value, key) => {
-      errorDetails[key] = value.details.map((detail) => detail.message);
-    });
+    const validation = err.details.get('body') || err.details.values().next().value;
 
     return res.status(400).json({
       status: 'error',
-      message: errorDetails.body?.[0] || 'Validation error',
+      message: validationMessage(req, validation?.details[0]),
     });
   }
   return next(err);

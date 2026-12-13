@@ -19,25 +19,14 @@ const { LOCALES } = require('../utils/locale');
 const passwordSchema = Joi.string()
   .required()
   .pattern(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=[\]{};'":|,.<>/?]).{4,30}$/)
-  .min(4)
-  .label('пароль')
-  .messages({
-    'string.pattern.base': 'Ваш "пароль" должен содержать только буквы (как заглавные, так и строчные), цифры и символы и иметь длину от 4 до 30 символов.',
-    'string.empty': 'Ваш "пароль" не может быть пустым.',
-    'string.min': 'Ваш "пароль" должен иметь минимум {#limit} знаков.',
-    'any.required': 'Введите "пароль".',
-  });
+  .min(4);
 
 router.get('/profile/me', getUserById);
 
 router.patch('/profile/me', celebrate({
   body: Joi.object().keys({
     name: Joi.string().min(2).max(30),
-    nickname: Joi.string().min(2).max(30).allow('')
-      .messages({
-        'string.min': 'Никнейм должен быть не короче {#limit} символов.',
-        'string.max': 'Никнейм должен быть не длиннее {#limit} символов.',
-      }),
+    nickname: Joi.string().min(2).max(30).allow(''),
     email: Joi.string().email(),
     career: Joi.string().min(2).max(100).allow(''),
     about: Joi.string().min(2).max(500).allow(''),
