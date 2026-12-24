@@ -131,7 +131,7 @@ module.exports.delBrewSelective = (req, res, next) => {
   })
     .then(({ value: { brews, aromas, tastes } }) => {
       if (brews.deletedCount === 0) {
-        const e = new Error('404 ? ?????? ?? ???????.');
+        const e = new Error('404 — Запись не найдена.');
         e.statusCode = 404;
         return next(e);
       }
