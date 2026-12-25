@@ -107,6 +107,7 @@ app.use((req, res, next) => {
 // Routes
 app.use(appVersion);
 app.use(require('./routes/signs'));
+app.use(require('./routes/models'));
 // Crawler HTML. Public by definition and mounted before `auth`, since the whole
 // point is that something with no cookie can read the published tastings.
 app.use(require('./routes/render'));
