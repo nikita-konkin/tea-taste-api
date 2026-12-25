@@ -477,7 +477,7 @@ module.exports.patchTeaForm = (req, res, next) => {
       await Aroma.updateMany({ owner, sessionId }, { publicAccess }, { session });
       await Taste.updateMany({ owner, sessionId }, { publicAccess }, { session });
     }
-    const changed = value && [...Object.keys(headerFields), 'photos'].some((key) =>
+    const changed = value && [...Object.keys(headerFields), 'photos', 'publicAccess'].some((key) =>
       !isDeepStrictEqual(value[key], existing[key]));
     return { value, changed };
   });

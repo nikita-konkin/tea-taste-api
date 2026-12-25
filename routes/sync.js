@@ -25,6 +25,15 @@ const rememberIncoming = (req, res, next) => {
   next();
 };
 
+const UPLOAD_URL = /^\/api\/uploads\/[A-Za-z0-9_-]+\.[A-Za-z0-9]{2,5}$/;
+const photosSchema = Joi.array().max(3).unique('kind').items(
+  Joi.object({
+    url: Joi.string().pattern(UPLOAD_URL).required(),
+    kind: Joi.string().valid('dry', 'liquor', 'wet').required(),
+    thumb: Joi.string().pattern(UPLOAD_URL).allow(''),
+  }),
+);
+
 router.put('/sync/session/:sessionId', rememberIncoming, celebrate({
   // Older site records may have a session ID other than a UUID.
   params: Joi.object({ sessionId: Joi.string().max(256).required() }),
@@ -36,6 +45,8 @@ router.put('/sync/session/:sessionId', rememberIncoming, celebrate({
       brewings: Joi.array().unique('brewingCount').items(Joi.object({
         ...brewFields, brewingCount: count, aromas: descriptors('aroma'), tastes: descriptors('taste'),
       })).required(),
+      photos: photosSchema,
+      publicAccess: Joi.boolean(),
     }).allow(null).required(),
   }),
 }), putSession);

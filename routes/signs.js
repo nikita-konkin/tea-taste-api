@@ -16,7 +16,7 @@ const {
   confirmPasswordReset,
 } = require('../controllers/passwordReset');
 
-const { startVkAuth, vkCallback } = require('../controllers/vkAuth');
+const { startVkAuth, vkCallback, exchangeVkAppCode } = require('../controllers/vkAuth');
 
 const { getSettings } = require('../utils/settings');
 
@@ -56,6 +56,11 @@ router.get('/settings', (req, res, next) => {
 
 router.get('/auth/vk', startVkAuth);
 router.get('/auth/vk/callback', vkCallback);
+router.post('/auth/vk/exchange', celebrate({
+  [Segments.BODY]: Joi.object().keys({
+    code: Joi.string().hex().length(64).required(),
+  }),
+}), exchangeVkAppCode);
 
 router.post('/password-reset/request', celebrate({
   [Segments.BODY]: Joi.object().keys({

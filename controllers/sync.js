@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const path = require('path');
 const createError = require('http-errors');
 const mongoose = require('mongoose');
 const User = require('../models/user');
@@ -9,6 +10,9 @@ const {
 } = require('../utils/sessionWrites');
 const { headerFields, brewFields, descriptorFields } = require('../utils/sessionValidation');
 const { unlinkFormFiles, formFileUrls } = require('./teaforms');
+const { ownsUpload } = require('./uploads');
+const { buildSlug } = require('../utils/slugify');
+const { t } = require('../utils/apiMessages');
 
 const [Brewing, Aroma, Taste] = children;
 const pick = (doc, fields) => Object.fromEntries(
@@ -77,6 +81,12 @@ async function complete(forms, owner, session) {
     revision: form.revision,
     ...(form.createdAt && { createdAt: form.createdAt.toISOString() }),
     ...(form.updatedAt && { updatedAt: form.updatedAt.toISOString() }),
+    publicAccess: Boolean(form.publicAccess),
+    blocked: Boolean(form.blocked),
+    ...(form.slug && { slug: form.slug }),
+    photos: Array.isArray(form.photos)
+      ? form.photos.map(({ url, kind, thumb }) => ({ url, kind, ...(thumb ? { thumb } : {}) }))
+      : [],
     header: pick(form, headerFields),
     brewings: Array.from(grouped.get(form.sessionId).values())
       .sort((a, b) => a.brewingCount - b.brewingCount),
@@ -156,13 +166,38 @@ module.exports.changes = async (req, res, next) => {
   }
 };
 
-async function replaceContent(filter, dbSession, existing, { header, brewings }) {
+function photoUrls(photos) {
+  if (!Array.isArray(photos)) return [];
+  return photos.flatMap((photo) => [photo?.url, photo?.thumb].filter(Boolean));
+}
+
+async function replaceContent(req, filter, dbSession, existing, {
+  header, brewings, photos, publicAccess: incomingPublic,
+}) {
+  if (incomingPublic === true && existing?.blocked) {
+    throw createError(403, t(req, 'api.blockedCannotPublish'));
+  }
+  const existingUrls = new Set(photoUrls(existing?.photos));
+  if (Array.isArray(photos)) {
+    const unauthorized = photoUrls(photos).some((url) =>
+      !existingUrls.has(url) && !ownsUpload(path.basename(url), filter.owner));
+    if (unauthorized) throw createError(403, t(req, 'api.noFileAccess'));
+  }
+
   const $unset = Object.fromEntries(
     Object.keys(headerFields).filter((key) => header[key] === undefined).map((key) => [key, 1]),
   );
-  const publicAccess = existing?.publicAccess === true;
+  const publicAccess = typeof incomingPublic === 'boolean'
+    ? incomingPublic : existing?.publicAccess === true;
+  const $set = {
+    ...header,
+    publicAccess,
+    ...(Array.isArray(photos) ? { photos } : {}),
+  };
+  const slug = !existing && header.nameRU ? buildSlug(header.nameRU, filter.sessionId) : '';
+  const $setOnInsert = slug ? { slug } : {};
   await TeaForm.updateOne(filter, {
-    $set: header, $unset, $setOnInsert: { publicAccess: false },
+    $set, $unset, ...(Object.keys($setOnInsert).length ? { $setOnInsert } : {}),
   }, { upsert: true, session: dbSession });
   await Brewing.deleteMany(filter, { session: dbSession });
   await Aroma.deleteMany(filter, { session: dbSession });
@@ -183,6 +218,10 @@ async function replaceContent(filter, dbSession, existing, { header, brewings })
       });
     }
   }, Promise.resolve());
+  if (!Array.isArray(photos)) return null;
+  const kept = new Set(photoUrls(photos));
+  const dropped = [...existingUrls].filter((url) => !kept.has(url));
+  return dropped.length ? dropped : null;
 }
 
 module.exports.putSession = async (req, res, next) => {
@@ -209,8 +248,8 @@ module.exports.putSession = async (req, res, next) => {
           await removeSession(filter, session);
           return { changed: true, deleted: true, value: formFileUrls(existing) };
         }
-        await replaceContent(filter, session, existing, incoming);
-        return { changed: true, created: !existing };
+        const droppedPhotos = await replaceContent(req, filter, session, existing, incoming);
+        return { changed: true, created: !existing, value: droppedPhotos };
       }, { dbSession, ver: req.user.ver });
 
       const status = outcome.revision ? 200 : 409;

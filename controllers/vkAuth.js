@@ -10,6 +10,18 @@ const { t } = require('../utils/apiMessages');
 const { LOCALES, DEFAULT_LOCALE, localizePath } = require('../utils/locale');
 
 const STATE_COOKIE_MS = 10 * 60 * 1000;
+const APP_CODE_TTL_MS = 2 * 60 * 1000;
+const appCodes = new Map();
+
+const createAppCode = (userId) => {
+  const now = Date.now();
+  appCodes.forEach((entry, key) => {
+    if (entry.expiresAt <= now) appCodes.delete(key);
+  });
+  const code = crypto.randomBytes(32).toString('hex');
+  appCodes.set(code, { userId: String(userId), expiresAt: now + APP_CODE_TTL_MS });
+  return code;
+};
 
 // Same fallbacks as passwordReset.js: the real site in production, the
 // sandbox proxy otherwise.
@@ -52,7 +64,8 @@ module.exports.startVkAuth = (req, res, next) => {
   res.cookie('vk_state', state, stateCookieOpts());
   res.cookie('vk_pkce', verifier, stateCookieOpts());
   res.cookie('vk_locale', localeFromQuery(req), stateCookieOpts());
-  res.cookie('vk_return', req.query.returnTo === 'account-delete' ? 'account-delete' : '', stateCookieOpts());
+  const returnTo = ['account-delete', 'app'].includes(req.query.returnTo) ? req.query.returnTo : '';
+  res.cookie('vk_return', returnTo, stateCookieOpts());
 
   return res.redirect(authorizeUrl({
     clientId: process.env.VK_CLIENT_ID,
@@ -72,7 +85,9 @@ module.exports.vkCallback = async (req, res) => {
   res.clearCookie('vk_state');
   res.clearCookie('vk_pkce');
   res.clearCookie('vk_locale');
-  const suffix = req.cookies.vk_return === 'account-delete' ? 'returnTo=account-delete' : '';
+  const returnTo = req.cookies.vk_return || '';
+  const isApp = returnTo === 'app';
+  const suffix = returnTo === 'account-delete' ? 'returnTo=account-delete' : '';
   res.clearCookie('vk_return');
 
   // Every exit from here goes back to the language the user left in — landing
@@ -80,9 +95,10 @@ module.exports.vkCallback = async (req, res) => {
   // being reported.
   const back = (path) => `${frontendBase()}${localizePath(path, locale)}`;
 
-  const fail = (reason) => {
+  const fail = (reason, codeParam = '1') => {
     console.error('VK auth failed:', reason);
-    return res.redirect(`${back('/sign-in')}?vk_error=1${suffix ? `&${suffix}` : ''}`);
+    if (isApp) return res.redirect(`teaform://oauth/vk?error=${encodeURIComponent(codeParam)}`);
+    return res.redirect(`${back('/sign-in')}?vk_error=${encodeURIComponent(codeParam)}${suffix ? `&${suffix}` : ''}`);
   };
 
   if (!code || !state || !savedState || !verifier || state !== savedState) {
@@ -118,7 +134,7 @@ module.exports.vkCallback = async (req, res) => {
       // stops the half of sign-ups that go through the form. Accounts that
       // already exist — matched by vkId or linked by email above — still get in.
       if (!await isRegistrationOpen()) {
-        return res.redirect(`${back('/sign-in')}?vk_error=closed${suffix ? `&${suffix}` : ''}`);
+        return fail('Registration is closed.', 'closed');
       }
 
       // VK-only account: satisfy the required password with a random one
@@ -135,6 +151,10 @@ module.exports.vkCallback = async (req, res) => {
     }
 
     if (user.deleting) return fail('Account deletion is in progress.');
+    if (isApp) {
+      const appCode = createAppCode(user._id);
+      return res.redirect(`teaform://oauth/vk?code=${appCode}`);
+    }
     issueToken(res, user);
 
     // An existing account's own stored preference wins over the page they
@@ -143,5 +163,26 @@ module.exports.vkCallback = async (req, res) => {
     return res.redirect(`${frontendBase()}${localizePath('/oauth/vk', user.language || locale)}${suffix ? `?${suffix}` : ''}`);
   } catch (err) {
     return fail(err.message);
+  }
+};
+
+// POST /auth/vk/exchange — exchange a short-lived single-use app code for a
+// standard httpOnly jwt session cookie on native mobile clients.
+module.exports.exchangeVkAppCode = async (req, res, next) => {
+  try {
+    const code = String(req.body?.code || '');
+    const entry = appCodes.get(code);
+    appCodes.delete(code);
+    if (!entry || entry.expiresAt <= Date.now()) {
+      return next({ message: t(req, 'api.authRequired'), statusCode: 401 });
+    }
+    const user = await User.findOne({ _id: entry.userId, deleting: { $ne: true } });
+    if (!user) {
+      return next({ message: t(req, 'api.authRequired'), statusCode: 401 });
+    }
+    issueToken(res, user);
+    return res.send({ ok: true });
+  } catch (err) {
+    return next({ message: t(req, 'api.default'), statusCode: 500 });
   }
 };

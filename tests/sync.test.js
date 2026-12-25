@@ -108,11 +108,36 @@ test.each([
   ]);
 });
 
-test('Publication alone leaves the change feed empty.', async () => {
+test('Publication changes appear in the change feed and sync bidirectionally.', async () => {
   await put(0, { header, brewings: [] });
   const cursor = (await bootstrap()).body.cursor || 'missing';
   await call('patch', `/create-form/${sid}`, { publicAccess: true });
-  expect((await changes(cursor)).body.changes).toEqual([]);
+  const fromSite = await changes(cursor);
+  expect(fromSite.body.changes).toMatchObject([{ sessionId: sid, publicAccess: true, revision: 2 }]);
+  const fromApp = await put(2, { header, brewings: [], publicAccess: false });
+  expect(fromApp.status).toBe(200);
+  const afterApp = await changes(fromSite.body.cursor);
+  expect(afterApp.body.changes).toMatchObject([{ sessionId: sid, publicAccess: false, revision: 3 }]);
+});
+
+test('Blocked tastings cannot be published via sync and photos validate ownership.', async () => {
+  await put(0, { header, brewings: [] });
+  const stored = User.db.collection('teaforms');
+  const doc = await stored.findOne({ sessionId: sid });
+  await stored.updateOne({ sessionId: sid }, { $set: { blocked: true } });
+  const blockedRes = await put(1, { header, brewings: [], publicAccess: true });
+  expect(blockedRes.status).toBe(403);
+
+  const foreignPhoto = [{ url: '/api/uploads/000000000000000000000000-photo.jpg', kind: 'dry' }];
+  const badPhotoRes = await put(1, { header, brewings: [], photos: foreignPhoto });
+  expect(badPhotoRes.status).toBe(403);
+
+  const ownPhoto = [{ url: `/api/uploads/${doc.owner}-photo.jpg`, kind: 'dry', thumb: `/api/uploads/${doc.owner}-photo-thumb.webp` }];
+  const okRes = await put(1, { header, brewings: [], photos: ownPhoto });
+  expect(okRes.status).toBe(200);
+  const boot = await bootstrap();
+  const synced = boot.body.sessions.find((s) => s.sessionId === sid);
+  expect(synced).toMatchObject({ blocked: true, photos: ownPhoto });
 });
 
 test('A malformed cursor is rejected.', async () => {
