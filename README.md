@@ -19,6 +19,7 @@ Backend of the **Tea Taste** app (`teaform.ru`) — a REST API for structured te
 | `PORT` | no | `3001` | HTTP port |
 | `ALLOWED_CORS` | yes | empty (cross-origin blocked) | Comma-separated allowed origins |
 | `DEFAULT_ALLOWED_METHODS` | no | `GET,HEAD,PUT,PATCH,POST,DELETE` | CORS methods header |
+| `MIN_APP_VERSION` | no | empty (all versions accepted) | Lowest Android `versionCode` the API accepts; older installs get 426 and a request to update |
 
 `.env` is not baked into the Docker image; provide it via `env_file` in docker-compose. Never commit it.
 

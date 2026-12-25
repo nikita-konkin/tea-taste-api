@@ -12,6 +12,7 @@ const cookieParser = require('cookie-parser');
 const { isCelebrateError } = require('celebrate');
 const auth = require('./middlewares/auth');
 const locale = require('./middlewares/locale');
+const appVersion = require('./middlewares/appVersion');
 const { tFor, validationMessage } = require('./utils/apiMessages');
 const { hasFfmpeg } = require('./utils/audio');
 const { resume: resumeVoiceJobs } = require('./utils/voiceJob');
@@ -104,6 +105,7 @@ app.use((req, res, next) => {
 });
 
 // Routes
+app.use(appVersion);
 app.use(require('./routes/signs'));
 // Crawler HTML. Public by definition and mounted before `auth`, since the whole
 // point is that something with no cookie can read the published tastings.
