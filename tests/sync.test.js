@@ -117,7 +117,8 @@ test('Publication changes appear in the change feed and sync bidirectionally.', 
   const fromApp = await put(2, { header, brewings: [], publicAccess: false });
   expect(fromApp.status).toBe(200);
   const afterApp = await changes(fromSite.body.cursor);
-  expect(afterApp.body.changes).toMatchObject([{ sessionId: sid, publicAccess: false, revision: 3 }]);
+  expect(afterApp.body.changes).toMatchObject([{ sessionId: sid, revision: 3 }]);
+  expect(Boolean(afterApp.body.changes[0].publicAccess)).toBe(false);
 });
 
 test('Blocked tastings cannot be published via sync and photos validate ownership.', async () => {

@@ -81,12 +81,12 @@ async function complete(forms, owner, session) {
     revision: form.revision,
     ...(form.createdAt && { createdAt: form.createdAt.toISOString() }),
     ...(form.updatedAt && { updatedAt: form.updatedAt.toISOString() }),
-    publicAccess: Boolean(form.publicAccess),
-    blocked: Boolean(form.blocked),
+    ...(form.publicAccess && { publicAccess: true }),
+    ...(form.blocked && { blocked: true }),
     ...(form.slug && { slug: form.slug }),
-    photos: Array.isArray(form.photos)
-      ? form.photos.map(({ url, kind, thumb }) => ({ url, kind, ...(thumb ? { thumb } : {}) }))
-      : [],
+    ...(Array.isArray(form.photos) && form.photos.length && {
+      photos: form.photos.map(({ url, kind, thumb }) => ({ url, kind, ...(thumb ? { thumb } : {}) })),
+    }),
     header: pick(form, headerFields),
     brewings: Array.from(grouped.get(form.sessionId).values())
       .sort((a, b) => a.brewingCount - b.brewingCount),
@@ -194,10 +194,11 @@ async function replaceContent(req, filter, dbSession, existing, {
     publicAccess,
     ...(Array.isArray(photos) ? { photos } : {}),
   };
-  const slug = !existing && header.nameRU ? buildSlug(header.nameRU, filter.sessionId) : '';
-  const $setOnInsert = slug ? { slug } : {};
+  const slug = publicAccess && !existing?.slug && header.nameRU
+    ? buildSlug(header.nameRU, filter.sessionId) : '';
+  if (slug) $set.slug = slug;
   await TeaForm.updateOne(filter, {
-    $set, $unset, ...(Object.keys($setOnInsert).length ? { $setOnInsert } : {}),
+    $set, $unset,
   }, { upsert: true, session: dbSession });
   await Brewing.deleteMany(filter, { session: dbSession });
   await Aroma.deleteMany(filter, { session: dbSession });
