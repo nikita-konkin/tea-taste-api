@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const User = require('../models/user');
 const { t } = require('../utils/apiMessages');
+const { localizePath } = require('../utils/locale');
 
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
 
@@ -10,7 +11,7 @@ const hashToken = (token) => crypto.createHash('sha256').update(token).digest('h
 // Sends the reset link by SMTP when configured; otherwise logs it so the
 // operator can relay it manually (and non-production responses include the
 // token for testing).
-async function deliverResetLink(email, link) {
+async function deliverResetLink(req, email, link) {
   const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM } = process.env;
 
   if (!SMTP_HOST) {
@@ -32,10 +33,8 @@ async function deliverResetLink(email, link) {
   await transport.sendMail({
     from: SMTP_FROM || SMTP_USER,
     to: email,
-    subject: 'Восстановление пароля — Форма Чая',
-    text: 'Вы запросили восстановление пароля на teaform.\n\n'
-      + `Перейдите по ссылке, чтобы задать новый пароль (действует 1 час):\n${link}\n\n`
-      + 'Если вы не запрашивали восстановление — просто проигнорируйте это письмо.',
+    subject: t(req, 'mail.resetSubject'),
+    text: t(req, 'mail.resetText').replace('{link}', () => link),
   });
 }
 
@@ -60,8 +59,8 @@ module.exports.requestPasswordReset = async (req, res, next) => {
     );
 
     const base = process.env.FRONTEND_URL || 'https://teaform.ru';
-    const link = `${base}/reset-password?token=${token}`;
-    await deliverResetLink(email, link);
+    const link = `${base}${localizePath('/reset-password', req.locale)}?token=${token}`;
+    await deliverResetLink(req, email, link);
 
     const payload = { ok: true, message: t(req, 'api.resetLinkSent') };
     if (process.env.NODE_ENV !== 'production') {
