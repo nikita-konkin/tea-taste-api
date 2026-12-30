@@ -1,6 +1,7 @@
 /* VK ID OAuth flow: redirect construction, state validation, and the
    callback's find-or-create logic (VK endpoints stubbed via global.fetch). */
 const mongoose = require('mongoose');
+const crypto = require('crypto');
 const request = require('supertest');
 const app = require('../app');
 const User = require('../models/user');
@@ -35,10 +36,12 @@ const vkFetchMock = (userInfo) => jest.fn()
 // Walks /auth/vk to get valid state/pkce cookies, then hits the callback.
 // `locale` is what the app appends when the user was reading /en or /zh — this
 // is a top-level browser redirect, so there is no X-Locale header to carry it.
-const runCallback = async (agentApp, userInfo, locale, returnTo) => {
+const runCallback = async (agentApp, userInfo, locale, returnTo, challenge) => {
   process.env.VK_CLIENT_ID = '12345';
   const start = await request(agentApp).get('/auth/vk').query({
-    ...(locale ? { locale } : {}), ...(returnTo ? { returnTo } : {}),
+    ...(locale ? { locale } : {}),
+    ...(returnTo ? { returnTo } : {}),
+    ...(challenge ? { challenge } : {}),
   });
   const cookies = start.headers['set-cookie'];
   const state = cookies.find((c) => c.startsWith('vk_state=')).split(';')[0].split('=')[1];
@@ -162,4 +165,56 @@ describe('the language survives the VK round trip', () => {
 test('VK sign-in preserves the account deletion destination.', async () => {
   const res = await runCallback(app, { user_id: 34958761, first_name: 'Mei' }, 'zh', 'account-delete');
   expect(res.headers.location).toMatch(/\/zh\/oauth\/vk\?returnTo=account-delete$/);
+});
+
+// The code travels to the app in a teaform:// link, which other apps can also
+// receive. Only the install holding the verifier may turn it into a session.
+describe('VK sign-in from the Android app', () => {
+  const newKey = () => {
+    const verifier = crypto.randomBytes(32).toString('base64url');
+    return { verifier, challenge: crypto.createHash('sha256').update(verifier).digest('base64url') };
+  };
+
+  const appCode = async (userId, challenge) => {
+    const res = await runCallback(app, { user_id: userId, first_name: 'Лю' }, 'en', 'app', challenge);
+    return new URL(res.headers.location).searchParams.get('code');
+  };
+
+  const exchange = (body) => request(app).post('/auth/vk/exchange').send(body);
+
+  test('cannot start without a challenge', async () => {
+    process.env.VK_CLIENT_ID = '12345';
+    const res = await request(app).get('/auth/vk').query({ returnTo: 'app' });
+    expect(res.headers.location).toBe('teaform://oauth/vk?error=1');
+  });
+
+  test('cannot start with a malformed challenge', async () => {
+    process.env.VK_CLIENT_ID = '12345';
+    const res = await request(app).get('/auth/vk').query({ returnTo: 'app', challenge: 'слишком коротко' });
+    expect(res.headers.location).toBe('teaform://oauth/vk?error=1');
+  });
+
+  test('the matching verifier signs the app in', async () => {
+    const { verifier, challenge } = newKey();
+    const res = await exchange({ code: await appCode(6101, challenge), verifier });
+    expect(res.headers['set-cookie'].join(';')).toContain('jwt=');
+  });
+
+  test('a code cannot be used with another verifier', async () => {
+    const code = await appCode(6102, newKey().challenge);
+    const res = await exchange({ code, verifier: newKey().verifier });
+    expect(res.status).toBe(401);
+  });
+
+  test('a code cannot be used without a verifier', async () => {
+    const res = await exchange({ code: await appCode(6103, newKey().challenge) });
+    expect(res.status).toBe(400);
+  });
+
+  test('a code cannot be used twice', async () => {
+    const { verifier, challenge } = newKey();
+    const code = await appCode(6104, challenge);
+    await exchange({ code, verifier });
+    expect((await exchange({ code, verifier })).status).toBe(401);
+  });
 });

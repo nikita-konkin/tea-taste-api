@@ -59,6 +59,7 @@ router.get('/auth/vk/callback', vkCallback);
 router.post('/auth/vk/exchange', celebrate({
   [Segments.BODY]: Joi.object().keys({
     code: Joi.string().hex().length(64).required(),
+    verifier: Joi.string().pattern(/^[A-Za-z0-9_-]{43,128}$/).required(),
   }),
 }), exchangeVkAppCode);
 
