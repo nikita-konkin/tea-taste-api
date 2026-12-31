@@ -3,7 +3,7 @@ const bcrypt = require('bcryptjs');
 const { issueToken } = require('../utils/tokens');
 const User = require('../models/user');
 const {
-  newPkce, authorizeUrl, exchangeCode, fetchUserInfo,
+  newPkce, authorizeUrl, exchangeCode, fetchUserInfo, challengeOf,
 } = require('../utils/vkid');
 const { isRegistrationOpen } = require('../utils/settings');
 const { t } = require('../utils/apiMessages');
@@ -11,15 +11,19 @@ const { LOCALES, DEFAULT_LOCALE, localizePath } = require('../utils/locale');
 
 const STATE_COOKIE_MS = 10 * 60 * 1000;
 const APP_CODE_TTL_MS = 2 * 60 * 1000;
+const APP_CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
+const APP_FAILURE = 'teaform://oauth/vk?error=';
 const appCodes = new Map();
 
-const createAppCode = (userId) => {
+// Any app can register the teaform:// scheme, so the code alone must not be
+// enough: it is tied to the challenge the app sent when it started the sign-in.
+const createAppCode = (userId, challenge) => {
   const now = Date.now();
   appCodes.forEach((entry, key) => {
     if (entry.expiresAt <= now) appCodes.delete(key);
   });
   const code = crypto.randomBytes(32).toString('hex');
-  appCodes.set(code, { userId: String(userId), expiresAt: now + APP_CODE_TTL_MS });
+  appCodes.set(code, { userId: String(userId), challenge, expiresAt: now + APP_CODE_TTL_MS });
   return code;
 };
 
@@ -60,12 +64,18 @@ module.exports.startVkAuth = (req, res, next) => {
     return next({ message: t(req, 'api.vkNotConfigured'), statusCode: 503 });
   }
 
+  const returnTo = ['account-delete', 'app'].includes(req.query.returnTo) ? req.query.returnTo : '';
+  const appChallenge = returnTo === 'app' ? String(req.query.challenge || '') : '';
+  if (returnTo === 'app' && !APP_CHALLENGE.test(appChallenge)) {
+    return res.redirect(`${APP_FAILURE}1`);
+  }
+
   const { verifier, challenge, state } = newPkce();
   res.cookie('vk_state', state, stateCookieOpts());
   res.cookie('vk_pkce', verifier, stateCookieOpts());
   res.cookie('vk_locale', localeFromQuery(req), stateCookieOpts());
-  const returnTo = ['account-delete', 'app'].includes(req.query.returnTo) ? req.query.returnTo : '';
   res.cookie('vk_return', returnTo, stateCookieOpts());
+  res.cookie('vk_challenge', appChallenge, stateCookieOpts());
 
   return res.redirect(authorizeUrl({
     clientId: process.env.VK_CLIENT_ID,
@@ -88,7 +98,9 @@ module.exports.vkCallback = async (req, res) => {
   const returnTo = req.cookies.vk_return || '';
   const isApp = returnTo === 'app';
   const suffix = returnTo === 'account-delete' ? 'returnTo=account-delete' : '';
+  const appChallenge = req.cookies.vk_challenge;
   res.clearCookie('vk_return');
+  res.clearCookie('vk_challenge');
 
   // Every exit from here goes back to the language the user left in — landing
   // an English reader on a Russian error page is a worse failure than the one
@@ -97,13 +109,14 @@ module.exports.vkCallback = async (req, res) => {
 
   const fail = (reason, codeParam = '1') => {
     console.error('VK auth failed:', reason);
-    if (isApp) return res.redirect(`teaform://oauth/vk?error=${encodeURIComponent(codeParam)}`);
+    if (isApp) return res.redirect(`${APP_FAILURE}${encodeURIComponent(codeParam)}`);
     return res.redirect(`${back('/sign-in')}?vk_error=${encodeURIComponent(codeParam)}${suffix ? `&${suffix}` : ''}`);
   };
 
   if (!code || !state || !savedState || !verifier || state !== savedState) {
     return fail('missing or mismatched state/code');
   }
+  if (isApp && !appChallenge) return fail('missing app challenge');
 
   try {
     const tokens = await exchangeCode({
@@ -152,7 +165,7 @@ module.exports.vkCallback = async (req, res) => {
 
     if (user.deleting) return fail('Account deletion is in progress.');
     if (isApp) {
-      const appCode = createAppCode(user._id);
+      const appCode = createAppCode(user._id, appChallenge);
       return res.redirect(`teaform://oauth/vk?code=${appCode}`);
     }
     issueToken(res, user);
@@ -166,14 +179,15 @@ module.exports.vkCallback = async (req, res) => {
   }
 };
 
-// POST /auth/vk/exchange — exchange a short-lived single-use app code for a
-// standard httpOnly jwt session cookie on native mobile clients.
+// POST /auth/vk/exchange — exchange a short-lived single-use app code, plus the
+// verifier behind its challenge, for a standard httpOnly jwt session cookie.
 module.exports.exchangeVkAppCode = async (req, res, next) => {
   try {
     const code = String(req.body?.code || '');
     const entry = appCodes.get(code);
     appCodes.delete(code);
-    if (!entry || entry.expiresAt <= Date.now()) {
+    if (!entry || entry.expiresAt <= Date.now()
+      || challengeOf(String(req.body?.verifier || '')) !== entry.challenge) {
       return next({ message: t(req, 'api.authRequired'), statusCode: 401 });
     }
     const user = await User.findOne({ _id: entry.userId, deleting: { $ne: true } });

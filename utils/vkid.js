@@ -6,9 +6,13 @@ const crypto = require('crypto');
 const b64url = (buf) => buf.toString('base64')
   .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
+const challengeOf = (verifier) => b64url(crypto.createHash('sha256').update(verifier).digest());
+
+module.exports.challengeOf = challengeOf;
+
 module.exports.newPkce = () => {
   const verifier = b64url(crypto.randomBytes(48));
-  const challenge = b64url(crypto.createHash('sha256').update(verifier).digest());
+  const challenge = challengeOf(verifier);
   const state = crypto.randomBytes(16).toString('hex');
   return { verifier, challenge, state };
 };
