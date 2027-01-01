@@ -232,6 +232,38 @@ describe('GET /render/ — the landing page', () => {
   });
 });
 
+describe('the tea map', () => {
+  test.each([
+    ['/render/map', 'Где родился чай', 'Цейлонский чай'],
+    ['/render/en/map', 'Where teas were born', 'Ceylon tea'],
+    ['/render/zh/map', '茶的诞生地', '锡兰红茶'],
+  ])('%s does not reach a crawler without its teas', async (path, title, tea) => {
+    const res = await request(app).get(path).set('User-Agent', YANDEX);
+    expect([res.status, res.text.includes(`<h1>${title}</h1>`), res.text.includes(`<h3>${tea}</h3>`)])
+      .toEqual([200, true, true]);
+  });
+
+  test('no tea of the map is missing from the rendered page', async () => {
+    const res = await request(app).get('/render/en/map').set('User-Agent', YANDEX);
+    expect(res.text.match(/<h3>/g)).toHaveLength(50);
+  });
+
+  test('the map does not point a crawler at another address', async () => {
+    const res = await request(app).get('/render/en/map').set('User-Agent', YANDEX);
+    expect(res.text).toContain('<link rel="canonical" href="https://teaform.ru/en/map" />');
+  });
+
+  test('the map is not missing from the links of other pages', async () => {
+    const res = await request(app).get('/render/zh').set('User-Agent', YANDEX);
+    expect(res.text).toContain('href="/zh/map"');
+  });
+
+  test.each(['/map', '/en/map', '/zh/map'])('the sitemap does not miss %s', async (path) => {
+    const res = await request(app).get('/sitemap.xml');
+    expect(res.text).toContain(`<loc>https://teaform.ru${path}</loc>`);
+  });
+});
+
 describe('GET /sitemap.xml', () => {
   test('lists the root, the feed, every hub and the published tastings by slug', async () => {
     const res = await request(app).get('/sitemap.xml');

@@ -21,6 +21,7 @@ const Brewing = require('../models/brewing');
 const Aroma = require('../models/aroma');
 const Taste = require('../models/taste');
 const { publicFormFilter, PUBLIC_FEED_SORTS } = require('./teaforms');
+const { teaPlaces } = require('../utils/teaPlaces');
 const { teaTypeSlugs, teaTypeBySlug, teaTypeShort, teaTypeName } = require('../utils/teaTypes');
 const {
   LOCALES, DEFAULT_LOCALE, LOCALE_TAG, OG_LOCALE,
@@ -107,6 +108,7 @@ const footer = (locale, bare) => {
       <ul>
         <li><a href="${u('/')}">${esc(translate('footer.about', locale))}</a></li>
         <li><a href="${u('/blog')}">${esc(translate('footer.feed', locale))}</a></li>
+        <li><a href="${u('/map')}">${esc(translate('nav.map', locale))}</a></li>
         <li><a href="${u('/sign-up')}">${esc(translate('footer.signup', locale))}</a></li>
       </ul>
       <h2>${esc(translate('footer.teaTypes', locale))}</h2>
@@ -437,4 +439,34 @@ const renderHome = (req, res) => {
   }));
 };
 
-module.exports = { renderHome, renderFeed, renderForm };
+// GET /render/map — the places where famous teas were created.
+const renderMap = (req, res) => {
+  const locale = localeOf(req);
+  const T = (key) => translate(key, locale);
+  const teas = teaPlaces.map((tea) => {
+    const text = tea[locale];
+    const type = esc(teaTypeShort(teaTypeBySlug(tea.type), locale));
+    return `      <article>
+        <h3>${esc(text.name)}</h3>
+        <dl>
+          <dt>${esc(T('map.type'))}</dt><dd><a href="${esc(localizePath(`/blog/type/${tea.type}`, locale))}">${type}</a></dd>
+          <dt>${esc(T('map.created'))}</dt><dd>${esc(text.created)}</dd>
+          <dt>${esc(T('map.place'))}</dt><dd>${esc(text.place)}</dd>
+        </dl>
+        <p>${esc(text.story)}</p>
+        <p><a href="${esc(tea.source)}">${esc(T('map.source'))}</a></p>
+      </article>`;
+  });
+
+  return send(res, page({
+    meta: { title: T('map.title'), description: T('map.description'), path: '/map', locale },
+    body: `    <h1>${esc(T('map.title'))}</h1>
+    <p>${esc(T('map.lead'))}</p>
+    <h2>${esc(T('map.list'))}</h2>
+${teas.join('\n')}`,
+  }));
+};
+
+module.exports = {
+  renderHome, renderFeed, renderForm, renderMap,
+};

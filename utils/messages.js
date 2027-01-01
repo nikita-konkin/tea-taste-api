@@ -38,6 +38,17 @@ const ru = {
     'nav.voiceNotes': 'Голосовые заметки',
     'nav.suggest': 'Предложить улучшение',
 
+    // ── Map ──────────────────────────────────────────────────────────────────
+    'nav.map': 'Карта чая',
+    'map.title': 'Где родился чай',
+    'map.description': 'Карта мест, где создали 50 знаменитых чаёв: Китай и Тайвань, Япония, Индия, Шри-Ланка, Грузия и другие страны. Дата, место, короткая история и источник.',
+    'map.lead': 'Здесь отмечены места, где чай создали, а не те, где его больше всего делают сегодня. Нажмите на точку, чтобы прочитать историю чая.',
+    'map.type': 'Тип',
+    'map.created': 'Создан',
+    'map.place': 'Место',
+    'map.source': 'Источник о месте рождения',
+    'map.list': 'Все чаи на карте',
+
     // ── Footer ───────────────────────────────────────────────────────────────
     'footer.sections': 'Разделы сайта',
     'footer.about': 'О сайте',
@@ -196,6 +207,17 @@ const en = {
     'nav.voiceNotes': 'Voice notes',
     'nav.suggest': 'Suggest an improvement',
 
+    // ── Map ──────────────────────────────────────────────────────────────────
+    'nav.map': 'Tea map',
+    'map.title': 'Where teas were born',
+    'map.description': 'A map of the places where 50 famous teas were created: China and Taiwan, Japan, India, Sri Lanka, Georgia and more, with the date, the birthplace, a short story and a source.',
+    'map.lead': 'The pins show where each tea was created, not where most of it is made today. Choose a pin to read the story of the tea.',
+    'map.type': 'Type',
+    'map.created': 'Created',
+    'map.place': 'Birthplace',
+    'map.source': 'Source for the birthplace',
+    'map.list': 'All teas on the map',
+
     'footer.sections': 'Sections',
     'footer.about': 'About',
     'footer.feed': 'Tasting feed',
@@ -345,6 +367,17 @@ const zh = {
     'nav.profile': '个人资料',
     'nav.voiceNotes': '语音笔记',
     'nav.suggest': '提出建议',
+
+    // ── Map ──────────────────────────────────────────────────────────────────
+    'nav.map': '茶的地图',
+    'map.title': '茶的诞生地',
+    'map.description': '50款名茶的诞生地地图：中国大陆与台湾、日本、印度、斯里兰卡、格鲁吉亚等地，附创制年代、地点、简短故事与资料来源。',
+    'map.lead': '图上标出的是茶最初创制的地方，而不是如今的主要产地。点选标记即可阅读它的故事。',
+    'map.type': '茶类',
+    'map.created': '创制',
+    'map.place': '诞生地',
+    'map.source': '诞生地资料来源',
+    'map.list': '地图上的所有茶',
 
     'footer.sections': '网站栏目',
     'footer.about': '关于本站',
