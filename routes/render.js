@@ -1,5 +1,7 @@
 const express = require('express');
-const { renderHome, renderFeed, renderForm } = require('../controllers/render');
+const {
+  renderHome, renderFeed, renderForm, renderMap,
+} = require('../controllers/render');
 const { LOCALES, DEFAULT_LOCALE, LOCALE_PREFIX } = require('../utils/locale');
 
 // Server-rendered HTML for crawlers. nginx maps known bot user-agents onto
@@ -17,6 +19,7 @@ const PREFIXES = LOCALES.map((l) => (l === DEFAULT_LOCALE ? '' : LOCALE_PREFIX[l
 PREFIXES.forEach((prefix) => {
   renderRouter.get(`/render${prefix}`, renderHome);
   renderRouter.get(`/render${prefix}/`, renderHome);
+  renderRouter.get(`/render${prefix}/map`, renderMap);
   renderRouter.get(`/render${prefix}/blog`, renderFeed);
 
   // Before /blog/:slugOrId, so «type» is matched as the literal segment it is

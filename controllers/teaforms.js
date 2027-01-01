@@ -259,6 +259,7 @@ module.exports.getSitemap = async (req, res, next) => {
       // site is, and the one most likely to rank for the site's own name.
       { path: '/', priority: '1.0', changefreq: 'weekly', lastmod: feedLastmod },
       { path: '/blog', priority: '0.9', changefreq: 'daily', lastmod: feedLastmod },
+      { path: '/map', priority: '0.8', changefreq: 'monthly' },
       // One hub per tea type. Listed unconditionally: a type with nothing in it
       // yet is a page that will fill up, and dropping it from the sitemap only
       // delays the day it is crawled.
